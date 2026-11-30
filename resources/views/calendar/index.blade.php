@@ -74,6 +74,12 @@
         .x-group-search { display: inline-flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.8125rem; }
         .x-group-search a { color: var(--cc-text-secondary); text-decoration: none; padding: 0.25rem 0.75rem; border: 1px solid var(--cc-border-light); border-radius: 9999px; background: var(--cc-surface); }
         .x-group-search a:hover { background: var(--cc-surface-alt); color: var(--cc-text); }
+        .x-group-search .x-group-links { display: inline-flex; gap: 0.75rem; flex-wrap: wrap; }
+        .x-keyword-picks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+        .x-keyword-picks label { position: relative; display: inline-flex; align-items: center; padding: 0.15rem 0.55rem; border: 1px solid var(--cc-border-light); border-radius: 9999px; font-size: 0.75rem; color: var(--cc-text-tertiary); cursor: pointer; user-select: none; }
+        .x-keyword-picks label:has(input:checked) { background: var(--cc-active-bg); border-color: var(--cc-active-bg); color: var(--cc-active-text); }
+        .x-keyword-picks input { position: absolute; opacity: 0; pointer-events: none; }
+        .x-keyword-picks label:focus-within { outline: 2px solid var(--cc-active-bg); outline-offset: 1px; }
         .filter-toggle { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0; font-size: 0.875rem; font-weight: 600; color: var(--cc-text-secondary); background: none; border: none; cursor: pointer; }
         .filter-toggle:hover { color: var(--cc-text); }
         .filter-toggle .arrow { display: inline-block; transition: transform 0.15s; font-size: 0.75rem; }
@@ -812,8 +818,9 @@
     // "(from:a OR from:b ...) (kws ...)" for several accounts at once. X caps a
     // query around 500 characters, so long rosters are split into several links.
     var X_QUERY_MAX = 480;
-    function xGroupSearchUrls(handles, extraKeywords) {
-        var all = X_SEARCH_KEYWORDS.concat(extraKeywords || []).filter(function (k, i, arr) { return k && arr.indexOf(k) === i; });
+    // keywords: exactly the ones to OR together (the group button lets people pick them).
+    function xGroupSearchUrls(handles, keywords) {
+        var all = (keywords || []).filter(function (k, i, arr) { return k && arr.indexOf(k) === i; });
         var terms = all.length ? ' (' + all.join(' OR ') + ')' : '';
         var urls = [];
         var batch = [];
@@ -1745,21 +1752,56 @@
             if (!box) return;
             var withX = channelList.filter(function (c) { return c.x_handle; });
             if (!withX.length) { box.hidden = true; return; }
-            var extras = [];
-            withX.forEach(function (c) { (c.x_search_keywords || []).forEach(function (k) { if (extras.indexOf(k) === -1) extras.push(k); }); });
-            var urls = xGroupSearchUrls(withX.map(function (c) { return c.x_handle; }), extras);
+            var keywords = X_SEARCH_KEYWORDS.slice();
+            withX.forEach(function (c) { (c.x_search_keywords || []).forEach(function (k) { if (keywords.indexOf(k) === -1) keywords.push(k); }); });
+            // Remember the ones switched off, so keywords added later start switched on.
+            var off = {};
+            try { (JSON.parse(localStorage.getItem('cc.xKeywordsOff') || '[]') || []).forEach(function (k) { off[k] = true; }); } catch (e) {}
+            var handles = withX.map(function (c) { return c.x_handle; });
+
             box.textContent = '';
-            urls.forEach(function (u, i) {
-                var a = document.createElement('a');
-                a.href = u;
-                a.target = '_blank';
-                a.rel = 'noopener noreferrer';
-                a.textContent = urls.length > 1
-                    ? '𝕏 グループの告知を探す (' + (i + 1) + '/' + urls.length + ')'
-                    : '𝕏 グループの告知を探す（' + withX.length + 'アカウント）';
-                a.title = '登録済みの X アカウントすべてを対象に、告知キーワードで検索します';
-                box.appendChild(a);
+            var links = document.createElement('span');
+            links.className = 'x-group-links';
+            var picks = document.createElement('span');
+            picks.className = 'x-keyword-picks';
+            picks.setAttribute('role', 'group');
+            picks.setAttribute('aria-label', '検索するキーワード');
+            box.appendChild(links);
+            box.appendChild(picks);
+
+            function renderLinks() {
+                var chosen = keywords.filter(function (k) { return !off[k]; });
+                var urls = xGroupSearchUrls(handles, chosen);
+                links.textContent = '';
+                urls.forEach(function (u, i) {
+                    var a = document.createElement('a');
+                    a.href = u;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                    a.textContent = urls.length > 1
+                        ? '𝕏 グループの告知を探す (' + (i + 1) + '/' + urls.length + ')'
+                        : '𝕏 グループの告知を探す（' + withX.length + 'アカウント）';
+                    a.title = chosen.length
+                        ? '登録済みの X アカウントすべてを対象に「' + chosen.join('・') + '」のどれかを含む投稿を探します'
+                        : '登録済みの X アカウントすべての投稿を新しい順に表示します（キーワードなし）';
+                    links.appendChild(a);
+                });
+            }
+            keywords.forEach(function (k) {
+                var label = document.createElement('label');
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = !off[k];
+                cb.addEventListener('change', function () {
+                    if (cb.checked) { delete off[k]; } else { off[k] = true; }
+                    try { localStorage.setItem('cc.xKeywordsOff', JSON.stringify(Object.keys(off))); } catch (e) {}
+                    renderLinks();
+                });
+                label.appendChild(cb);
+                label.appendChild(document.createTextNode(k));
+                picks.appendChild(label);
             });
+            renderLinks();
             box.hidden = false;
         }
 
