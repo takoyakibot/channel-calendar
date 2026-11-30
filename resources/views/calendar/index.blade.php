@@ -963,18 +963,25 @@
         }
         // Stored thumbnails can die later (Twitch drops VODs after a week or so, videos get deleted);
         // swap a broken one for a panel in the channel colour so the layout and the card stay intact.
+        // The channel icon on a tinted 16:9 frame: for a picture that fails to load, and for
+        // manual entries, which have no picture of their own.
+        function thumbFallback(props, color, cls, avatarSize) {
+            var box = document.createElement('div');
+            box.className = cls + ' thumb-fallback';
+            box.style.setProperty('--ev', color || '#9ca3af');
+            box.appendChild(avatarNode(props, color, avatarSize));
+            return box;
+        }
+        function hasThumb(props) { return !!props.thumbnail_url || props.status === 'manual'; }
         function thumbNode(props, color, cls, avatarSize) {
+            if (!props.thumbnail_url) return thumbFallback(props, color, cls, avatarSize);
             var img = document.createElement('img');
             img.className = cls;
             img.src = thumbUrl(props.thumbnail_url);
             img.alt = '';
             img.loading = 'lazy';
             img.addEventListener('error', function () {
-                var box = document.createElement('div');
-                box.className = cls + ' thumb-fallback';
-                box.style.setProperty('--ev', color || '#9ca3af');
-                box.appendChild(avatarNode(props, color, avatarSize));
-                img.replaceWith(box);
+                img.replaceWith(thumbFallback(props, color, cls, avatarSize));
             });
             return img;
         }
@@ -1155,7 +1162,7 @@
             title.textContent = ev.title;
 
             a.appendChild(head);
-            if (showThumbs && props.thumbnail_url) {
+            if (showThumbs && hasThumb(props)) {
                 a.appendChild(thumbNode(props, ev.color, 'card-thumb', 'avatar'));
             }
             a.appendChild(title);
@@ -1471,7 +1478,7 @@
                 nb.textContent = 'NEW';
                 wrap.appendChild(nb);
             }
-            if (withThumbs && props.thumbnail_url) {
+            if (withThumbs && hasThumb(props)) {
                 var th = thumbNode(props, arg.event.backgroundColor || arg.event.borderColor, 'fc-ev-thumb', 'fc-ev-img');
                 var thRow = document.createElement('div');
                 thRow.className = 'fc-ev-thumb-row';
