@@ -44,7 +44,7 @@ return [
 
     'x' => [
         // Keywords ORed into the "find announcements on X" search link for a channel.
-        'search_keywords' => array_values(array_filter(array_map('trim', explode(',', env('X_SEARCH_KEYWORDS', '予定,配信,朝活,告知'))))),
+        'search_keywords' => array_values(array_filter(array_map('trim', explode(',', env('X_SEARCH_KEYWORDS', '予定,配信,朝活,告知,スケジュール,カレンダー'))))),
 
         // OAuth 1.0a user-context credentials of the announce bot account (streams:announce).
         'api_key' => env('X_API_KEY'),
