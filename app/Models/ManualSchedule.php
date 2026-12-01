@@ -68,24 +68,20 @@ class ManualSchedule extends Model
 
     /**
      * Schedules whose real stream could appear right now: timed entries from
-     * WATCH_BEFORE_MINUTES before to WATCH_AFTER_HOURS after their time, and
-     * all-day entries for the whole (local) day they stand for.
+     * WATCH_BEFORE_MINUTES before to WATCH_AFTER_HOURS after their time.
+     * All-day entries are left out on purpose: they don't say when in the day
+     * the stream starts, so polling the whole day mostly wastes quota and the
+     * regular 30-minute fetch picks their stream up well enough.
      */
     public function scopeInWatchWindow(Builder $query, ?Carbon $now = null): Builder
     {
         $now = $now ?? now();
 
-        return $query->where(function (Builder $q) use ($now) {
-            $q->where(fn (Builder $timed) => $timed
-                ->where('is_all_day', false)
-                ->whereBetween('scheduled_at', [
-                    $now->copy()->subHours(self::WATCH_AFTER_HOURS),
-                    $now->copy()->addMinutes(self::WATCH_BEFORE_MINUTES),
-                ]))
-              ->orWhere(fn (Builder $allDay) => $allDay
-                ->where('is_all_day', true)
-                ->where('scheduled_at', '>', $now->copy()->subDay())
-                ->where('scheduled_at', '<=', $now));
-        });
+        return $query
+            ->where('is_all_day', false)
+            ->whereBetween('scheduled_at', [
+                $now->copy()->subHours(self::WATCH_AFTER_HOURS),
+                $now->copy()->addMinutes(self::WATCH_BEFORE_MINUTES),
+            ]);
     }
 }

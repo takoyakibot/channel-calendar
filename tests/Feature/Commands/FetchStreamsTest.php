@@ -136,15 +136,15 @@ class FetchStreamsTest extends TestCase
         $make('later', now()->addHours(2));                   // too far ahead
         $make('running_late', now()->subHours(2));            // … 3 h after → watched
         $make('long_gone', now()->subHours(4));               // expired
-        $make('allday_today', $todayJst, true);               // whole day → watched
+        $make('allday_today', $todayJst, true);               // all-day → left to the full run
         $make('allday_tomorrow', $todayJst->copy()->addDay(), true);
         $make('no_manual', null);
 
         $mockService = $this->mockYouTube();
-        foreach (['UC_soon', 'UC_running_late', 'UC_allday_today'] as $id) {
+        foreach (['UC_soon', 'UC_running_late'] as $id) {
             $mockService->shouldReceive('listRecentUploadIds')->once()->with($id)->andReturn([]);
         }
-        foreach (['UC_later', 'UC_long_gone', 'UC_allday_tomorrow', 'UC_no_manual'] as $id) {
+        foreach (['UC_later', 'UC_long_gone', 'UC_allday_today', 'UC_allday_tomorrow', 'UC_no_manual'] as $id) {
             $mockService->shouldReceive('listRecentUploadIds')->never()->with($id);
         }
         $this->app->instance(YouTubeService::class, $mockService);
