@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\IgnoredTerm;
 use App\Models\Tag;
 use App\Models\TagAlias;
+use App\Models\UnmatchedTerm;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -48,7 +49,14 @@ final class TermClassifier
             'tag' => $tag?->name,
         ]);
 
-        app(StreamTagger::class)->retagAll();
+        // Only what this term changes, so the click answers quickly; the next
+        // streams:fetch runs the full retag + unmatched rebuild (retagAllIfPending).
+        if ($tag) {
+            app(StreamTagger::class)->retagMatching($tag);
+        } else {
+            // An ignore rule never changes tags, only drops the term from the list.
+            UnmatchedTerm::where('term', $term)->delete();
+        }
 
         return $tag;
     }

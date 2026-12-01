@@ -142,9 +142,11 @@ class FetchStreams extends Command
         $this->publicIds = array_values(array_unique($youtube->listRecentUploadIds($channel->channel_id)));
         $this->membersOnlyIds = array_values(array_unique($youtube->listMembersOnlyUploadIds($channel->channel_id)));
         $videoIds = array_values(array_unique(array_merge($this->publicIds, $this->membersOnlyIds)));
+        // The rows we already hold, in one query instead of one per video.
+        $existing = Stream::whereIn('video_id', $videoIds)->get()->keyBy('video_id');
         foreach ($this->fetchDetails($youtube, $videoIds) as $detail) {
             $seen[] = $detail['video_id'];
-            if ($this->upsertDetail($channel, $detail, $windowStart)) {
+            if ($this->upsertDetail($channel, $detail, $windowStart, $existing->get($detail['video_id']))) {
                 $upserted++;
             }
         }
@@ -162,9 +164,10 @@ class FetchStreams extends Command
         $deleted = 0;
         if (! empty($unseen)) {
             $stillThere = [];
+            $existing = Stream::whereIn('video_id', $unseen)->get()->keyBy('video_id');
             foreach ($this->fetchDetails($youtube, $unseen) as $detail) {
                 $stillThere[] = $detail['video_id'];
-                if ($this->upsertDetail($channel, $detail, $windowStart)) {
+                if ($this->upsertDetail($channel, $detail, $windowStart, $existing->get($detail['video_id']))) {
                     $upserted++;
                 }
             }
@@ -209,7 +212,7 @@ class FetchStreams extends Command
                 $gone[] = $stream->video_id;
                 continue;
             }
-            if ($this->upsertDetail($stream->channel, $detail, $windowStart)) {
+            if ($this->upsertDetail($stream->channel, $detail, $windowStart, $stream)) {
                 $refreshed++;
             }
         }
@@ -233,7 +236,7 @@ class FetchStreams extends Command
         return $details;
     }
 
-    private function upsertDetail(Channel $channel, array $detail, Carbon $windowStart): bool
+    private function upsertDetail(Channel $channel, array $detail, Carbon $windowStart, ?Stream $existing = null): bool
     {
         $membersOnly = null;
         if (in_array($detail['video_id'], $this->membersOnlyIds, true)) {
@@ -242,7 +245,7 @@ class FetchStreams extends Command
             $membersOnly = false;
         }
 
-        if (app(StreamUpserter::class)->upsert($channel, $detail, $windowStart, $membersOnly) === null) {
+        if (app(StreamUpserter::class)->upsert($channel, $detail, $windowStart, $membersOnly, $existing) === null) {
             return false;
         }
 
@@ -258,9 +261,8 @@ class FetchStreams extends Command
             return;
         }
         $tagger = app(StreamTagger::class);
-        foreach (Stream::whereIn('video_id', $this->fetchedVideoIds)->get(['id', 'title', 'channel_id']) as $stream) {
-            $tagger->tag($stream);
-        }
+        Stream::whereIn('video_id', $this->fetchedVideoIds)->select('id', 'title', 'channel_id')
+            ->chunkById(500, fn ($streams) => $tagger->tagStreams($streams));
         $tagger->rebuildUnmatched();
     }
 

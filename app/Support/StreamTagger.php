@@ -68,13 +68,7 @@ class StreamTagger
         $compact = TermNormalizer::compact($title);   // non-ASCII aliases are stored without spaces
         $ids = [];
         foreach ($this->dictionary as $entry) {
-            if (mb_strlen($entry['alias']) < 2) {
-                continue;
-            }
-            $hit = $entry['ascii']
-                ? preg_match('/(?<![a-z0-9])' . preg_quote($entry['alias'], '/') . '(?![a-z0-9])/u', $haystack) === 1
-                : str_contains($compact, $entry['alias']);
-            if ($hit) {
+            if (self::entryHits($entry, $haystack, $compact)) {
                 $ids[$entry['tag_id']] = true;
             }
         }
@@ -82,27 +76,85 @@ class StreamTagger
         return array_keys($ids);
     }
 
+    /** @param array<int, array{alias: string, tag_id: int, ascii: bool}> $entries */
+    private function matchesAny(string $title, array $entries): bool
+    {
+        if ($entries === []) {
+            return false;
+        }
+        $haystack = TermNormalizer::normalize($title);
+        $compact = TermNormalizer::compact($title);
+        foreach ($entries as $entry) {
+            if (self::entryHits($entry, $haystack, $compact)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param array{alias: string, tag_id: int, ascii: bool} $entry */
+    private static function entryHits(array $entry, string $haystack, string $compact): bool
+    {
+        if (mb_strlen($entry['alias']) < 2) {
+            return false;
+        }
+
+        return $entry['ascii']
+            ? preg_match('/(?<![a-z0-9])' . preg_quote($entry['alias'], '/') . '(?![a-z0-9])/u', $haystack) === 1
+            : str_contains($compact, $entry['alias']);
+    }
+
     /** Sync the stream's automatic tags with the dictionary; tags people added by hand are left alone. */
     public function tag(Stream $stream): void
     {
-        $matched = $this->matchTagIds($stream->title);
-        $others = array_diff(MemberDetector::detect($stream->title, $this->channels), [(int) $stream->channel_id]);
-        if ($others !== [] && ! in_array($this->collabTagId(), $matched, true)) {
-            $matched[] = $this->collabTagId();
-        }
-        // Tags an admin took off this stream stay off, even when the title still matches.
-        $removed = DB::table('stream_tag_removals')->where('stream_id', $stream->id)->pluck('tag_id')->map(fn ($id) => (int) $id)->all();
-        $matched = array_values(array_diff($matched, $removed));
-        $current = $stream->tags()->get();
-        $manual = $current->filter(fn ($t) => $t->pivot->source === 'manual')->pluck('id')->all();
-        $auto = $current->filter(fn ($t) => $t->pivot->source === 'auto')->pluck('id')->all();
+        $this->tagStreams([$stream]);
+    }
 
-        $stale = array_values(array_diff($auto, $matched));
-        if ($stale !== []) {
-            $stream->tags()->detach($stale);
+    /**
+     * tag() for a batch: the current tags and removals of the whole batch are
+     * read in two queries, and only the differences are written.
+     *
+     * @param  iterable<Stream>  $streams
+     */
+    public function tagStreams(iterable $streams): void
+    {
+        $streams = collect($streams);
+        if ($streams->isEmpty()) {
+            return;
         }
-        foreach (array_diff($matched, $auto, $manual) as $tagId) {
-            $stream->tags()->attach($tagId, ['source' => 'auto']);
+        $ids = $streams->pluck('id')->all();
+        // Tags an admin took off a stream stay off, even when the title still matches.
+        $removedBy = DB::table('stream_tag_removals')->whereIn('stream_id', $ids)->get(['stream_id', 'tag_id'])->groupBy('stream_id');
+        $currentBy = DB::table('stream_tag')->whereIn('stream_id', $ids)->get(['stream_id', 'tag_id', 'source'])->groupBy('stream_id');
+
+        $collabId = null;
+        $inserts = [];
+        foreach ($streams as $stream) {
+            $matched = $this->matchTagIds($stream->title);
+            $others = array_diff(MemberDetector::detect($stream->title, $this->channels), [(int) $stream->channel_id]);
+            if ($others !== []) {
+                $collabId ??= $this->collabTagId();
+                if (! in_array($collabId, $matched, true)) {
+                    $matched[] = $collabId;
+                }
+            }
+            $removed = $removedBy->get($stream->id, collect())->pluck('tag_id')->map(fn ($id) => (int) $id)->all();
+            $matched = array_values(array_diff($matched, $removed));
+            $current = $currentBy->get($stream->id, collect());
+            $manual = $current->where('source', 'manual')->pluck('tag_id')->map(fn ($id) => (int) $id)->all();
+            $auto = $current->where('source', 'auto')->pluck('tag_id')->map(fn ($id) => (int) $id)->all();
+
+            $stale = array_values(array_diff($auto, $matched));
+            if ($stale !== []) {
+                DB::table('stream_tag')->where('stream_id', $stream->id)->whereIn('tag_id', $stale)->delete();
+            }
+            foreach (array_diff($matched, $auto, $manual) as $tagId) {
+                $inserts[] = ['stream_id' => $stream->id, 'tag_id' => $tagId, 'source' => 'auto'];
+            }
+        }
+        foreach (array_chunk($inserts, 500) as $rows) {
+            DB::table('stream_tag')->insert($rows);
         }
     }
 
@@ -111,11 +163,9 @@ class StreamTagger
     {
         $this->reload();
         $n = 0;
-        Stream::query()->select('id', 'title', 'channel_id')->chunkById(200, function ($streams) use (&$n) {
-            foreach ($streams as $stream) {
-                $this->tag($stream);
-                $n++;
-            }
+        Stream::query()->select('id', 'title', 'channel_id')->chunkById(500, function ($streams) use (&$n) {
+            $this->tagStreams($streams);
+            $n += $streams->count();
         });
         $this->rebuildUnmatched();
 
@@ -139,16 +189,22 @@ class StreamTagger
     public function retagMatching(Tag $tag): int
     {
         $this->reload();
+        // Test titles against this tag's aliases only; the full dictionary runs
+        // just for the streams that hit (inside tag()).
+        $own = array_values(array_filter($this->dictionary, fn ($e) => $e['tag_id'] === (int) $tag->id));
         $n = 0;
-        Stream::query()->select('id', 'title', 'channel_id')->chunkById(500, function ($streams) use ($tag, &$n) {
-            foreach ($streams as $stream) {
-                if (in_array($tag->id, $this->matchTagIds($stream->title), true)) {
-                    $this->tag($stream);
-                    $n++;
-                }
-            }
+        Stream::query()->select('id', 'title', 'channel_id')->chunkById(500, function ($streams) use ($own, &$n) {
+            $hits = $streams->filter(fn ($stream) => $this->matchesAny($stream->title, $own));
+            $this->tagStreams($hits);
+            $n += $hits->count();
         });
-        UnmatchedTerm::whereIn('term', $tag->aliases()->pluck('alias'))->delete();
+        // Unmatched terms this tag now explains ("Woodo 2" too, not only "Woodo").
+        $explained = UnmatchedTerm::query()->get(['id', 'term', 'display'])
+            ->filter(fn (UnmatchedTerm $u) => $this->matchesAny($u->display, $own))
+            ->pluck('id');
+        if ($explained->isNotEmpty()) {
+            UnmatchedTerm::whereIn('id', $explained)->delete();
+        }
         Setting::set(self::FULL_RETAG_PENDING_KEY, now()->format('Y-m-d\TH:i:s.uP'));
 
         return $n;
@@ -182,8 +238,12 @@ class StreamTagger
         DB::transaction(function () use ($found) {
             UnmatchedTerm::query()->delete();
             $now = now();
+            $rows = [];
             foreach ($found as $term => [$display, $count]) {
-                UnmatchedTerm::create(['term' => $term, 'display' => mb_substr($display, 0, 80), 'count' => $count, 'last_seen_at' => $now]);
+                $rows[] = ['term' => $term, 'display' => mb_substr($display, 0, 80), 'count' => $count, 'last_seen_at' => $now, 'created_at' => $now, 'updated_at' => $now];
+            }
+            foreach (array_chunk($rows, 500) as $chunk) {
+                UnmatchedTerm::insert($chunk);
             }
         });
     }
@@ -197,16 +257,21 @@ class StreamTagger
     public function unmatchedIn(Builder $streams): array
     {
         $channels = $this->channels;
+        $ignored = array_flip($this->ignored);
         $found = [];
+        // The same piece ("初見歓迎") recurs in hundreds of titles: judge each display once.
+        $explained = [];
 
-        $streams->select('streams.id', 'streams.title')->chunkById(200, function ($chunk) use (&$found, $channels) {
+        // Candidates only come from inside 【…】, so titles without one need not be read at all.
+        $streams->where('streams.title', 'like', '%【%')->select('streams.id', 'streams.title')->chunkById(500, function ($chunk) use (&$found, &$explained, $channels, $ignored) {
             foreach ($chunk as $stream) {
                 foreach ($this->bracketPieces($stream->title) as $display) {
                     $term = TermNormalizer::key($display);
-                    if (mb_strlen($term) < 2 || in_array($term, $this->ignored, true)) {
+                    if (mb_strlen($term) < 2 || isset($ignored[$term])) {
                         continue;
                     }
-                    if ($this->matchTagIds($display) !== [] || MemberDetector::detect($display, $channels) !== []) {
+                    $explained[$display] ??= $this->matchTagIds($display) !== [] || MemberDetector::detect($display, $channels) !== [];
+                    if ($explained[$display]) {
                         continue;
                     }
                     $found[$term] = [$found[$term][0] ?? $display, ($found[$term][1] ?? 0) + 1];

@@ -13,6 +13,7 @@ use App\Support\TermAlreadyClassified;
 use App\Support\TermClassifier;
 use App\Support\TermNormalizer;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -81,10 +82,14 @@ class TagController extends Controller
         $into = Tag::findOrFail($validated['into_tag_id']);
 
         TagAlias::where('tag_id', $tag->id)->update(['tag_id' => $into->id]);
-        foreach ($tag->streams()->get() as $stream) {
-            if (! $into->streams()->where('streams.id', $stream->id)->exists()) {
-                $into->streams()->attach($stream->id, ['source' => $stream->pivot->source]);
-            }
+        // Move the stream links over in bulk, skipping streams that already carry the target tag.
+        $already = DB::table('stream_tag')->where('tag_id', $into->id)->pluck('stream_id')->flip();
+        $moving = DB::table('stream_tag')->where('tag_id', $tag->id)->get(['stream_id', 'source'])
+            ->reject(fn ($row) => $already->has($row->stream_id))
+            ->map(fn ($row) => ['stream_id' => $row->stream_id, 'tag_id' => $into->id, 'source' => $row->source])
+            ->values()->all();
+        foreach (array_chunk($moving, 500) as $rows) {
+            DB::table('stream_tag')->insert($rows);
         }
         $tag->streams()->detach();
         ActivityLog::record($request->user()->id, 'merge_tag', Tag::class, $into->id, ['from' => $tag->name, 'into' => $into->name]);

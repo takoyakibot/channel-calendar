@@ -10,6 +10,7 @@ use App\Models\TagAlias;
 use App\Support\StreamTagger;
 use App\Support\TermNormalizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class StreamTaggerTest extends TestCase
@@ -146,5 +147,29 @@ class StreamTaggerTest extends TestCase
 
         $this->assertSame(1, $n);
         $this->assertSame(['Minecraft'], $old->fresh()->tags->pluck('name')->all());
+    }
+
+    public function test_retag_all_queries_do_not_grow_with_the_number_of_streams(): void
+    {
+        $mc = Tag::createWithAlias('Minecraft', 'game');
+        TagAlias::create(['tag_id' => $mc->id, 'alias' => 'マイクラ']);
+        $channel = Channel::factory()->create();
+        $count = function (int $streams) use ($channel): int {
+            Stream::factory()->count($streams)->create(['channel_id' => $channel->id, 'title' => '【マイクラ】建築【初見歓迎】']);
+            $tagger = new StreamTagger();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $tagger->retagAll();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+
+        $few = $count(5);
+        Stream::query()->delete();
+        $many = $count(200);
+
+        $this->assertSame(200, $mc->streams()->count());
+        $this->assertLessThanOrEqual($few + 2, $many);
     }
 }
