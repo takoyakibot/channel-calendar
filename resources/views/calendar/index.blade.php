@@ -239,6 +239,12 @@
         .unmatched-list { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.375rem; }
         .unmatched-chip { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.25rem; padding: 0.2rem 0.5rem; border: 1px dashed var(--cc-border-light); border-radius: 0.5rem; font-size: 0.8125rem; color: var(--cc-text); }
         .unmatched-chip.is-busy { opacity: 0.5; pointer-events: none; }
+        .unmatched-chip.is-busy .unmatched-actions::after { content: '分類中…'; font-size: 0.6875rem; color: var(--cc-text-tertiary); }
+        .unmatched-chip.is-busy .unmatched-btn, .unmatched-chip.is-busy .classify-picker { display: none; }
+        /* Classified: stays where it was (no reflow under the cursor) until the next refresh. */
+        .unmatched-chip.is-done { border-style: solid; opacity: 0.6; pointer-events: none; }
+        .unmatched-chip.is-done .unmatched-term { text-decoration: line-through; }
+        .unmatched-done { font-size: 0.6875rem; color: var(--cc-text-secondary); margin-left: 0.25rem; }
         .unmatched-count { color: var(--cc-text-tertiary); font-size: 0.6875rem; }
         .unmatched-actions { display: inline-flex; gap: 0.2rem; margin-left: 0.25rem; }
         .unmatched-btn { padding: 0.1rem 0.45rem; font-size: 0.6875rem; border: 1px solid var(--cc-border-light); border-radius: 9999px; background: var(--cc-surface); color: var(--cc-text-secondary); cursor: pointer; }
@@ -1388,7 +1394,7 @@
             showToast((what || '配信') + 'を読み込めませんでした。時間をおいて再読み込みしてください。');
         }
 
-        function loadBoard() {
+        function loadBoard(opts) {
             var end = addDays(boardStart, BOARD_DAYS);
             var params = { start: boardStart.toISOString(), end: end.toISOString() };
             Promise.all([
@@ -1400,7 +1406,7 @@
                 lastLoadedAt = Date.now();
                 markVisited();
                 renderBoard();
-                loadTrends();
+                loadTrends(opts);
             }).catch(function () { boardEvents = []; renderBoard(); showLoadError(); });
         }
 
@@ -2315,6 +2321,7 @@
             items.forEach(function (item) {
                 var chip = document.createElement('div');
                 chip.className = 'unmatched-chip';
+                chip.dataset.term = item.term;
                 var label = document.createElement('span');
                 label.className = 'unmatched-term';
                 label.textContent = item.display;
@@ -2381,6 +2388,15 @@
             chip.appendChild(picker);
             sel.focus();
         }
+        function markClassified(chip, text) {
+            chip.classList.remove('is-busy');
+            chip.classList.add('is-done');
+            chip.querySelectorAll('.unmatched-actions, .classify-picker, .unmatched-done').forEach(function (n) { n.remove(); });
+            var note = document.createElement('span');
+            note.className = 'unmatched-done';
+            note.textContent = text;
+            chip.appendChild(note);
+        }
         function classifyTerm(term, kind, tagId, name, chip) {
             chip.classList.add('is-busy');
             setTrendStatus('');
@@ -2397,7 +2413,16 @@
                     return;
                 }
                 closeSearch();   // when classified from the search results
-                loadTags().then(function () { loadBoard(); });
+                var done = kind === 'ignore' ? '無視しました'
+                    : '✓ ' + kindLabel(kind) + '「' + ((r.data.tag && r.data.tag.name) || name || term) + '」';
+                markClassified(chip, done);
+                // The same term's chip in the panel, when classified from the search modal.
+                document.querySelectorAll('#trend-unmatched .unmatched-chip').forEach(function (c) {
+                    if (c.dataset.term === term) markClassified(c, done);
+                });
+                // Ignoring changes no tag, so nothing else needs fetching. Otherwise refresh
+                // tags and rankings, but leave the unmatched list as is so chips don't move.
+                if (kind !== 'ignore') loadTags().then(function () { loadBoard({ keepUnmatched: true }); });
             }).catch(function () {
                 chip.classList.remove('is-busy');
                 setTrendStatus('エラーが発生しました。');
@@ -2406,8 +2431,9 @@
 
         var trendsPeriod = 'week';
         function mdLabel(iso) { var p = iso.split('-'); return Number(p[1]) + '/' + Number(p[2]); }
-        function loadTrends() {
+        function loadTrends(opts) {
             if (!trendsPanel) return;
+            var keepUnmatched = !!(opts && opts.keepUnmatched);
             // The board sums up its Monday-to-Sunday week; the month view its month.
             var monthMode = monthView && !monthView.hidden && calendar;
             var params = monthMode
@@ -2430,7 +2456,7 @@
                     renderTrendList(document.getElementById('trend-games'), d.tags.filter(function (t) { return t.kind === 'game'; }));
                     renderTrendList(document.getElementById('trend-categories'), d.tags.filter(function (t) { return t.kind === 'category'; }));
                     renderMembers(d.members || []);
-                    renderUnmatched(d.unmatched || []);
+                    if (!keepUnmatched) renderUnmatched(d.unmatched || []);
                 })
                 .catch(function () { showLoadError('集計'); });
         }

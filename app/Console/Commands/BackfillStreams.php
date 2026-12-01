@@ -86,10 +86,8 @@ class BackfillStreams extends Command
 
         if (! empty($touched)) {
             $tagger = app(StreamTagger::class);
-            Stream::whereIn('id', array_keys($touched))->select('id', 'title', 'channel_id')->chunkById(200, function ($streams) use ($tagger) {
-                foreach ($streams as $stream) {
-                    $tagger->tag($stream);
-                }
+            Stream::whereIn('id', array_keys($touched))->select('id', 'title', 'channel_id')->chunkById(500, function ($streams) use ($tagger) {
+                $tagger->tagStreams($streams);
             });
             $tagger->rebuildUnmatched();
         }

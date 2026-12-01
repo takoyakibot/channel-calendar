@@ -16,9 +16,10 @@ final class StreamUpserter
     /**
      * @param  ?Carbon  $windowStart  ended videos older than this are skipped (null: keep everything)
      * @param  ?bool  $membersOnly  true/false from playlist evidence; null leaves the stored flag alone
+     * @param  ?Stream  $existing  the row for this video when the caller already loaded it (saves a lookup)
      * @return ?Stream the saved row, or null when the detail was skipped
      */
-    public function upsert(Channel $channel, array $detail, ?Carbon $windowStart = null, ?bool $membersOnly = null): ?Stream
+    public function upsert(Channel $channel, array $detail, ?Carbon $windowStart = null, ?bool $membersOnly = null, ?Stream $existing = null): ?Stream
     {
         if ($detail['is_broadcast']) {
             // Broadcasts without a schedule (no scheduledStartTime, no actualStartTime) are unusable.
@@ -53,12 +54,20 @@ final class StreamUpserter
             'type' => $type,
             // YouTube reports P0D while a broadcast is live; keep null until it is real.
             'duration_seconds' => ($detail['duration_seconds'] ?? null) ?: null,
-            'verified_at' => now(),
         ];
         if ($membersOnly !== null) {
             $attributes['is_members_only'] = $membersOnly;
         }
 
-        return Stream::updateOrCreate(['video_id' => $detail['video_id']], $attributes);
+        $stream = $existing ?? Stream::firstOrNew(['video_id' => $detail['video_id']]);
+        $stream->fill($attributes);
+        // streams:fetch re-reads the same two weeks of videos every 30 minutes; an
+        // unchanged row is written only to renew verified_at, and only once a day.
+        if (! $stream->exists || $stream->isDirty() || $stream->verified_at === null || $stream->verified_at->lt(now()->subDay())) {
+            $stream->verified_at = now();
+            $stream->save();
+        }
+
+        return $stream;
     }
 }

@@ -56,10 +56,7 @@ class FetchTwitchStreams extends Command
         }
 
         if ($this->touched !== []) {
-            $tagger = app(StreamTagger::class);
-            foreach (Stream::whereIn('id', $this->touched)->get(['id', 'title', 'channel_id']) as $stream) {
-                $tagger->tag($stream);
-            }
+            app(StreamTagger::class)->tagStreams(Stream::whereIn('id', array_unique($this->touched))->get(['id', 'title', 'channel_id']));
         }
 
         $this->info('Done.');
@@ -181,12 +178,13 @@ class FetchTwitchStreams extends Command
         if ($onlyIfUpcoming && $existing && $existing->status !== 'upcoming') {
             return;
         }
-        $stream = Stream::updateOrCreate(['video_id' => $key], $attributes + [
+        $stream = $existing ?? new Stream(['video_id' => $key]);
+        $stream->fill($attributes + [
             'channel_id' => $channel->id,
             'type' => 'stream',
             'platform' => 'twitch',
             'is_members_only' => false,
-        ]);
+        ])->save();   // no query when nothing changed
         $this->touched[] = $stream->id;
     }
 }
