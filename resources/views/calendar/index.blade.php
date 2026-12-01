@@ -261,6 +261,8 @@
         .si-steps > span { display: inline-flex; align-items: center; gap: 0.375rem; }
         .si-steps button { width: 1.75rem; height: 1.75rem; border-radius: 9999px; border: 1px solid var(--cc-border-light); background: var(--cc-surface); color: var(--cc-text); cursor: pointer; }
         .si-steps b { min-width: 1.25rem; text-align: center; color: var(--cc-text); }
+        .si-steps .si-layout-btn { width: auto; padding: 0 0.75rem; }
+        .si-steps > span[hidden] { display: none; }
         .si-period { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; margin-bottom: 0.75rem; font-size: 0.8125rem; color: var(--cc-text-secondary); }
         .si-period select, .si-period input { padding: 0.25rem 0.4rem; font-size: 0.8125rem; border: 1px solid var(--cc-border-light); border-radius: 0.375rem; background: var(--cc-input-bg); color: var(--cc-text); }
         .si-period .si-period-error { flex-basis: 100%; margin: 0; font-size: 0.75rem; color: #dc2626; }
@@ -673,6 +675,7 @@
             <div id="si-steps" class="si-steps">
                 <span>ゲーム：<button type="button" data-step="game" data-delta="-1" aria-label="減らす">‹</button><b id="si-game-max">2</b><button type="button" data-step="game" data-delta="1" aria-label="増やす">›</button>本以下は「その他ゲーム」へ</span>
                 <span>それ以外：<button type="button" data-step="cat" data-delta="-1" aria-label="減らす">‹</button><b id="si-cat-max">1</b><button type="button" data-step="cat" data-delta="1" aria-label="増やす">›</button>本以下は「その他」へ</span>
+                <span id="si-layout-wrap" hidden><button type="button" id="si-layout" class="si-layout-btn">↻ 別の配置</button><b id="si-layout-pos">1/1</b></span>
             </div>
             <p id="si-note" class="si-note"></p>
             <div class="modal-actions">

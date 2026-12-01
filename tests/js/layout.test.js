@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { packBlocks } from '../../resources/js/share-image/layout.js';
+import { packBlocks, packCandidates, layoutScore } from '../../resources/js/share-image/layout.js';
 
 function assertValid(blocks, res, area) {
     assert.equal(res.placed.length, blocks.length);
@@ -44,4 +44,41 @@ test('a single tile uses as much of the area as it can', () => {
 
 test('no blocks gives an empty board', () => {
     assert.deepEqual(packBlocks([], { w: 1600, h: 820 }).placed, []);
+});
+
+test('every candidate layout is valid, distinct and as big as the first', () => {
+    const area = { w: 1552, h: 784 };
+    const blocks = [39, 14, 10, 8, 7, 6, 6, 5, 5, 4, 3, 3, 2, 2, 2, 7].map((cells) => ({ cells }));
+    const res = packCandidates(blocks, area);
+    assert.ok(res.candidates.length > 1);
+    const keys = new Set();
+    for (const placed of res.candidates) {
+        assertValid(blocks, { ...res, placed }, area);
+        keys.add(JSON.stringify(placed));
+    }
+    assert.equal(keys.size, res.candidates.length);
+    const scores = res.candidates.map((placed) => layoutScore(blocks, placed, res.cols, res.rows));
+    assert.deepEqual(scores, [...scores].sort((a, b) => a - b), 'tidiest first');
+});
+
+test('the same blocks always give the same candidates', () => {
+    const area = { w: 1552, h: 784 };
+    const blocks = [12, 9, 7, 4, 3, 2, 1].map((cells) => ({ cells }));
+    assert.deepEqual(packCandidates(blocks, area), packCandidates(blocks, area));
+});
+
+test('a big genre with two small ones leaves no empty row', () => {
+    const area = { w: 1552, h: 784 };
+    const blocks = [20, 5, 5].map((cells) => ({ cells }));
+    const res = packBlocks(blocks, area);
+    assertValid(blocks, res, area);
+    assert.ok(res.cols * res.rows - 30 < res.cols, 'no empty row left over');
+});
+
+test('empty cells gather towards the bottom-right', () => {
+    const blocks = [{ cells: 1 }];
+    // A 2x1 board: the tile on the left leaves the hole on the right, and the other way round.
+    const tidy = layoutScore(blocks, [{ index: 0, x: 0, y: 0, c: 1, r: 1 }], 2, 1);
+    const messy = layoutScore(blocks, [{ index: 0, x: 1, y: 0, c: 1, r: 1 }], 2, 1);
+    assert.ok(tidy < messy);
 });

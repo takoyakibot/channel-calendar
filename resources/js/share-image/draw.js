@@ -3,7 +3,7 @@
  * (drawStatsBand) and the pieces month.js reuses for the calendar.
  */
 import { groupByGenre } from './genres.js';
-import { packBlocks } from './layout.js';
+import { packCandidates } from './layout.js';
 
 export const GENRE_PALETTE = [
     '#f4a261', '#7fb7e6', '#8fd19e', '#e98bb5', '#c9a8f0', '#f2d06b', '#7fd6cf', '#f08a80',
@@ -18,6 +18,17 @@ const W = 1600;
 const H = 900;
 const LEGEND_H = 80;
 const PAD = 24;
+/** Mosaic spacing, as a share of the tile width: background between genres, gap between tiles. */
+const GUTTER = 0.07;
+const TILE_GAP = 0.02;
+
+/** The last packing, so stepping through the candidate layouts does not pack again. */
+let lastBoard = { key: '', board: null };
+function boardFor(blocks, area) {
+    const key = `${area.w}x${area.h}:${blocks.map((b) => b.cells).join(',')}`;
+    if (lastBoard.key !== key) lastBoard = { key, board: packCandidates(blocks, area) };
+    return lastBoard.board;
+}
 
 /** A deleted YouTube video still answers with a 120x90 grey placeholder (status 404, but the image loads). */
 export function isMissingThumbnail(url, width, height) {
@@ -162,10 +173,11 @@ function measureBold(ctx, text) {
  * Pattern D: genres as rectangles of whole tiles on a 1600x900 canvas, names only in the legend.
  * @param {HTMLCanvasElement} canvas
  * @param {import('./items.js').ShareItem[]} items
- * @param {{title: string, gameMax: number, categoryMax: number, images: Map<string, HTMLImageElement|null>}} opts
- * @returns {{foldedGames: string[], foldedCategories: string[]}}
+ * @param {{title: string, gameMax: number, categoryMax: number, images: Map<string, HTMLImageElement|null>, layout?: number}} opts
+ *   layout picks one of the candidate layouts (0 = the tidiest; wraps around)
+ * @returns {{foldedGames: string[], foldedCategories: string[], layouts: number}}
  */
-export function drawMosaic(canvas, items, { title, gameMax, categoryMax, images }) {
+export function drawMosaic(canvas, items, { title, gameMax, categoryMax, images, layout = 0 }) {
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext('2d');
@@ -178,6 +190,7 @@ export function drawMosaic(canvas, items, { title, gameMax, categoryMax, images 
     blocks.forEach((b) => { colors.push(b.isOther ? OTHER_COLOR : GENRE_PALETTE[next++ % GENRE_PALETTE.length]); });
 
     const area = { x: PAD, y: PAD, w: W - PAD * 2, h: H - LEGEND_H - PAD * 1.5 };
+    let layouts = 1;
     if (!blocks.length) {
         ctx.fillStyle = '#6b7280';
         ctx.font = `24px ${FONT}`;
@@ -185,32 +198,43 @@ export function drawMosaic(canvas, items, { title, gameMax, categoryMax, images 
         ctx.textBaseline = 'middle';
         ctx.fillText('この月の配信はありません', W / 2, area.y + area.h / 2);
     } else {
-        const board = packBlocks(blocks, area);
+        const board = boardFor(blocks, area);
+        layouts = board.candidates.length;
+        const placed = board.candidates[((layout % layouts) + layouts) % layouts];
         const { tileW, tileH } = board;
         const ox = area.x + (area.w - board.cols * tileW) / 2;
         const oy = area.y + (area.h - board.rows * tileH) / 2;
-        const inset = Math.max(2, tileW * 0.035);
+        // Background shows between genres; inside a genre the tiles sit close together.
+        const gutter = tileW * GUTTER;
+        const gap = Math.max(1.5, tileW * TILE_GAP);
+        const pad = gap;
 
-        board.placed.forEach((p) => {
+        placed.forEach((p) => {
             const block = blocks[p.index];
-            const bx = ox + p.x * tileW;
-            const by = oy + p.y * tileH;
-            roundRect(ctx, bx, by, p.c * tileW, p.r * tileH, 3);
+            // Biggest 16:9 tile that fits the block once the gutter, padding and gaps are taken out.
+            const iw = Math.min(
+                (p.c * tileW - gutter - pad * 2 - (p.c - 1) * gap) / p.c,
+                ((p.r * tileH - gutter - pad * 2 - (p.r - 1) * gap) / p.r) * 16 / 9,
+            );
+            const ih = iw * 9 / 16;
+            const fw = p.c * iw + (p.c - 1) * gap + pad * 2;
+            const fh = p.r * ih + (p.r - 1) * gap + pad * 2;
+            const bx = ox + p.x * tileW + (p.c * tileW - fw) / 2;
+            const by = oy + p.y * tileH + (p.r * tileH - fh) / 2;
+            roundRect(ctx, bx, by, fw, fh, 4);
             ctx.fillStyle = colors[p.index];
             ctx.fill();
 
             const isShorts = block.name === 'ショート';
             block.items.forEach((item, i) => {
                 const cell = isShorts ? Math.floor(i / 3) : i;
-                const cx = bx + (cell % p.c) * tileW + inset;
-                const cy = by + Math.floor(cell / p.c) * tileH + inset;
-                const iw = tileW - inset * 2;
-                const ih = tileH - inset * 2;
+                const cx = bx + pad + (cell % p.c) * (iw + gap);
+                const cy = by + pad + Math.floor(cell / p.c) * (ih + gap);
                 if (isShorts) {
                     // Three 9:16 crops share one 16:9 cell.
                     const sw = ih * 9 / 16;
-                    const gap = (iw - sw * 3) / 2;
-                    drawShortTile(ctx, item, images.get(item.thumb) || null, cx + (i % 3) * (sw + gap), cy, sw, ih);
+                    const sgap = (iw - sw * 3) / 2;
+                    drawShortTile(ctx, item, images.get(item.thumb) || null, cx + (i % 3) * (sw + sgap), cy, sw, ih);
                 } else {
                     drawTile(ctx, item, images.get(item.thumb) || null, cx, cy, iw, ih);
                 }
@@ -220,7 +244,7 @@ export function drawMosaic(canvas, items, { title, gameMax, categoryMax, images 
 
     drawLegend(ctx, blocks.map((b, i) => ({ name: b.name, count: b.items.length, color: colors[i] })),
         { x: 0, y: H - LEGEND_H, w: W, h: LEGEND_H }, title);
-    return { foldedGames, foldedCategories };
+    return { foldedGames, foldedCategories, layouts };
 }
 
 /**
