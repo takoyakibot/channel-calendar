@@ -236,6 +236,8 @@
         .trend-table .member { display: flex; align-items: center; gap: 0.375rem; min-width: 0; }
         .trend-table .member span.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .trend-table .member img, .trend-table .member .fc-ev-dot { width: 1.25rem; height: 1.25rem; border-radius: 50%; object-fit: cover; flex: none; }
+        /* Figures belong to the previous month/week until the new ones arrive. */
+        #trends-panel.is-stale { opacity: 0.5; transition: opacity 0.15s; }
         .unmatched-list { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.375rem; }
         .unmatched-chip { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.25rem; padding: 0.2rem 0.5rem; border: 1px dashed var(--cc-border-light); border-radius: 0.5rem; font-size: 0.8125rem; color: var(--cc-text); }
         .unmatched-chip.is-busy { opacity: 0.5; pointer-events: none; }
@@ -1506,7 +1508,9 @@
                 eventDisplay: 'block',
                 headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
                 // Month navigation drives the summary panel while the month view is up.
-                datesSet: function () { loadTrends(); },
+                // Waits until the clicking stops, so flipping through months fetches
+                // only the month that is landed on and the calendar's own requests go first.
+                datesSet: function () { scheduleTrends(); },
                 dayMaxEvents: false,
                 displayEventTime: false,
                 events: function (info, successCallback, failureCallback) {
@@ -2404,6 +2408,18 @@
             });
         }
 
+        // Only the latest request may draw: an older one that answers late would
+        // otherwise put last month's figures under this month.
+        var trendsSeq = 0;
+        var trendsTimer = null;
+        function scheduleTrends() {
+            if (!trendsPanel) return;
+            trendsSeq++;   // whatever is in flight is now out of date
+            trendsPanel.classList.add('is-stale');
+            clearTimeout(trendsTimer);
+            trendsTimer = setTimeout(function () { trendsTimer = null; loadTrends(); }, 600);
+        }
+
         var trendsPeriod = 'week';
         function mdLabel(iso) { var p = iso.split('-'); return Number(p[1]) + '/' + Number(p[2]); }
         function loadTrends() {
@@ -2421,8 +2437,13 @@
                     params.channels = shown.map(function (c) { return c.id; }).join(',') || '0';
                 }
             }
+            clearTimeout(trendsTimer);
+            trendsTimer = null;
+            var seq = ++trendsSeq;
             fetchList('/api/trends', params)
                 .then(function (d) {
+                    if (seq !== trendsSeq) return;
+                    trendsPanel.classList.remove('is-stale');
                     trendsPeriod = d.period;
                     document.getElementById('trends-range').textContent = d.period === 'month'
                         ? d.start.slice(0, 4) + '年' + Number(d.start.slice(5, 7)) + '月'
@@ -2432,7 +2453,11 @@
                     renderMembers(d.members || []);
                     renderUnmatched(d.unmatched || []);
                 })
-                .catch(function () { showLoadError('集計'); });
+                .catch(function () {
+                    if (seq !== trendsSeq) return;
+                    trendsPanel.classList.remove('is-stale');
+                    showLoadError('集計');
+                });
         }
 
         // Title search: from the box in the summary head, or from a term's 🔍 (then
