@@ -224,6 +224,28 @@ export function drawMosaic(canvas, items, { title, gameMax, categoryMax, images 
 }
 
 /**
+ * A long group name must not run under the tiles. The bold heading steps down from 44px to 32px;
+ * if one line still does not fit, it breaks before 「2026年10月の配信」 (the last space, see
+ * shareText) so the month always stays whole, and only the group name is ever cut with an ellipsis.
+ * @returns {{lines: string[], size: number}} ctx.font is left at that size
+ */
+export function fitHeading(ctx, text, maxW) {
+    const fits = (s) => ctx.measureText(s).width <= maxW;
+    for (let size = 44; size >= 32; size -= 4) {
+        ctx.font = `bold ${size}px ${FONT}`;
+        if (fits(text)) return { lines: [text], size };
+    }
+    const cut = text.lastIndexOf(' ');
+    let [first, second] = cut > 0 ? [text.slice(0, cut), text.slice(cut + 1)] : [text, ''];
+    for (let size = 36; size >= 32; size -= 4) {
+        ctx.font = `bold ${size}px ${FONT}`;
+        if (fits(first) && fits(second)) return { lines: second ? [first, second] : [first], size };
+    }
+    while (first && !fits(`${first}…`)) first = first.slice(0, -1);
+    return { lines: second ? [`${first}…`, second] : [`${first}…`], size: 32 };
+}
+
+/**
  * The band above the month snapshot (patterns A and B): the heading, and for B the numbers
  * from STAT_TILES on the right. Drawn at the snapshot's 2x scale.
  * @param {CanvasRenderingContext2D} ctx
@@ -237,17 +259,24 @@ export function drawStatsBand(ctx, tiles, box, title) {
     ctx.fillRect(box.x, box.y, box.w, box.h);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
+    const tileW = 300;
+    const tilesLeft = tiles ? box.x + box.w - 48 - tiles.length * tileW - (tiles.length - 1) * 24 : 0;
+    ctx.font = `24px ${FONT}`;
+    // The heading ends 40px before the number tiles (B) or the site name (A), never under them.
+    const headingRight = tiles ? tilesLeft - 40 : box.x + box.w - 48 - ctx.measureText(SITE_LABEL).width - 40;
     ctx.fillStyle = '#111827';
-    ctx.font = `bold 44px ${FONT}`;
-    ctx.fillText(title, box.x + 48, box.y + (tiles ? box.h / 2 - 20 : box.h / 2));
+    const { lines, size } = fitHeading(ctx, title, headingRight - (box.x + 48));
+    // B: two lines sit higher so the second keeps clear of the site name below.
+    const centre = box.y + (tiles ? box.h / 2 - (lines.length > 1 ? 40 : 20) : box.h / 2);
+    const lineH = size * 1.25;
+    lines.forEach((line, i) => ctx.fillText(line, box.x + 48, centre + (i - (lines.length - 1) / 2) * lineH));
     ctx.font = `24px ${FONT}`;
     ctx.fillStyle = '#9ca3af';
     if (tiles) ctx.fillText(SITE_LABEL, box.x + 48, box.y + box.h / 2 + 40);
 
     if (tiles) {
-        const tileW = 300;
         const tileH = box.h - 80;
-        let x = box.x + box.w - 48 - tiles.length * tileW - (tiles.length - 1) * 24;
+        let x = tilesLeft;
         for (const t of tiles) {
             roundRect(ctx, x, box.y + 40, tileW, tileH, 16);
             ctx.fillStyle = '#fff4ec';
