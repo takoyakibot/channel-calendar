@@ -86,6 +86,7 @@ const state = {
     monthStart: null,
     monthLabel: '',
     period: null, // {start, end} of D; starts as the month on screen
+    layout: 0, // which of D's candidate layouts is shown (0 = the tidiest)
     periodLoad: 0, // bumps on every period change, so a slow answer for an old period is dropped
     heading: '',
     filename: '',
@@ -166,8 +167,11 @@ function renderPreview() {
     }
     const res = drawMosaic(canvas, state.mosaic, {
         title: state.heading, gameMax: state.limits.game, categoryMax: state.limits.cat, images: state.mosaicImages,
+        layout: state.layout,
     });
     showCanvas(canvas);
+    $('si-layout-wrap').hidden = res.layouts < 2;
+    $('si-layout-pos').textContent = `${(state.layout % res.layouts) + 1}/${res.layouts}`;
     const parts = [];
     if (res.foldedGames.length) parts.push(`ゲームにまとめた：${res.foldedGames.join('、')}`);
     if (res.foldedCategories.length) parts.push(`その他にまとめた：${res.foldedCategories.join('、')}`);
@@ -185,6 +189,7 @@ function showPeriod() {
 /** Switch D to another period: fetch its events, then its pictures. */
 function setPeriod(range) {
     state.period = range;
+    state.layout = 0;
     showPeriod();
     const load = ++state.periodLoad;
     state.mosaic = null;
@@ -248,9 +253,14 @@ function wire() {
     document.querySelectorAll('#si-steps [data-step]').forEach((b) => b.addEventListener('click', () => {
         const key = b.dataset.step;
         state.limits[key] = Math.max(0, state.limits[key] + Number(b.dataset.delta));
+        state.layout = 0;
         $(`si-${key}-max`).textContent = String(state.limits[key]);
         renderPreview();
     }));
+    $('si-layout').addEventListener('click', () => {
+        state.layout++;
+        renderPreview();
+    });
     const preset = $('si-preset');
     preset.replaceChildren(...PRESETS.map((p) => new Option(p.label, p.key)));
     preset.addEventListener('change', () => {
@@ -274,6 +284,7 @@ export function open() {
     // D starts on the month on screen, from the same events; another period is fetched on demand.
     state.periodLoad++;
     state.period = { start, end };
+    state.layout = 0;
     state.mosaic = mosaicItems(state.items);
     state.images = null;
     state.mosaicImages = null;
