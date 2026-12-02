@@ -1102,7 +1102,7 @@
                 + (isPost ? ' is-post' : '');
             a.style.setProperty('--ev', ev.color || '#9ca3af');
             a.dataset.eventId = String(ev.id);
-            a.href = ev.url;
+            if (ev.url) a.href = ev.url;
             a.target = '_blank';
             a.rel = 'noopener noreferrer';
             a.title = isPost
@@ -1400,6 +1400,15 @@
             showToast((what || '配信') + 'を読み込めませんでした。時間をおいて再読み込みしてください。');
         }
 
+        // FullCalendar turns url: null into href="null", which a middle-click, Ctrl+click,
+        // 「新しいタブで開く」 or a long press follows to a 404. A manual entry links to its
+        // source (as its board card does); one with neither has no link at all.
+        function withLink(ev) {
+            var u = ev.url || (ev.extendedProps && ev.extendedProps.source_url) || '';
+            if (u) ev.url = u; else delete ev.url;
+            return ev;
+        }
+
         function loadBoard(opts) {
             var end = addDays(boardStart, BOARD_DAYS);
             var params = { start: boardStart.toISOString(), end: end.toISOString() };
@@ -1530,7 +1539,7 @@
                         fetchList('/api/manual-schedules', p),
                         fetchList('/api/video-posts', p),
                     ]).then(function (results) {
-                        successCallback(results[0].concat(results[1], results[2]).filter(isVisible));
+                        successCallback(results[0].concat(results[1], results[2]).filter(isVisible).map(withLink));
                     }).catch(function (e) { showLoadError(); failureCallback(e); });
                 },
                 eventDidMount: function (info) {
