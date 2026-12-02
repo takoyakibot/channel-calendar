@@ -182,11 +182,25 @@
 
         // Remember where the page was scrolled when a form is sent, and come back
         // there after the redirect so the next term is right under the cursor.
+        // One form at a time: a second click while the first is still being saved
+        // would send it again (and find the alias already gone).
         var KEY = 'admin.tags.scrollY';
+        var sending = false;
         document.querySelectorAll('form').forEach(function (form) {
-            form.addEventListener('submit', function () {
-                try { sessionStorage.setItem(KEY, String(window.scrollY)); } catch (e) {}
+            form.addEventListener('submit', function (e) {
+                if (e.defaultPrevented) return;   // the confirm() was declined
+                if (sending) { e.preventDefault(); return; }
+                sending = true;
+                document.body.style.cursor = 'progress';
+                form.style.opacity = '0.5';
+                try { sessionStorage.setItem(KEY, String(window.scrollY)); } catch (e2) {}
             });
+        });
+        // Back/forward cache: a page restored after leaving must accept clicks again.
+        window.addEventListener('pageshow', function () {
+            sending = false;
+            document.body.style.cursor = '';
+            document.querySelectorAll('form').forEach(function (f) { f.style.opacity = ''; });
         });
         try {
             var y = sessionStorage.getItem(KEY);
