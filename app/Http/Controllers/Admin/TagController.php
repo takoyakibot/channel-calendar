@@ -136,7 +136,7 @@ class TagController extends Controller
         try {
             $tag = TermClassifier::classify($validated['term'], $validated['kind'], $validated['tag_id'] ?? null, $validated['name'] ?? null, $request->user()->id);
         } catch (TermAlreadyClassified $e) {
-            return redirect('/admin/tags')->with('error', 'その語句は分類済みです。');
+            return redirect('/admin/tags')->with('error', $e->getMessage());
         }
 
         return redirect('/admin/tags')->with('success', $tag ? "「{$validated['term']}」を「{$tag->name}」に分類しました。" : "「{$validated['term']}」を無視しました。");

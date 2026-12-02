@@ -77,9 +77,11 @@ class TermClassifyTest extends TestCase
         $this->assertDatabaseHas('ignored_terms', ['term' => '初見歓迎']);
         $this->assertDatabaseMissing('unmatched_terms', ['term' => '初見歓迎']);
 
-        $this->postJson('/api/terms/classify', ['term' => '初見歓迎', 'kind' => 'category'])->assertStatus(409);
+        $this->postJson('/api/terms/classify', ['term' => '初見歓迎', 'kind' => 'category'])->assertStatus(409)
+            ->assertJsonPath('message', '「初見歓迎」は無視する語句に登録されています。変更は管理者に依頼してください。');
         $this->postJson('/api/terms/classify', ['term' => 'Woodo', 'kind' => 'game'])->assertCreated();
-        $this->postJson('/api/terms/classify', ['term' => 'WOODO', 'kind' => 'category'])->assertStatus(409);
+        $this->postJson('/api/terms/classify', ['term' => 'WOODO', 'kind' => 'category'])->assertStatus(409)
+            ->assertJsonPath('message', '「WOODO」は既にゲーム「Woodo」の別名です。変更は管理者に依頼してください。');
     }
 
     public function test_spacing_variants_of_a_japanese_term_are_one_term(): void
