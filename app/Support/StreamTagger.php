@@ -205,9 +205,35 @@ class StreamTagger
         if ($explained->isNotEmpty()) {
             UnmatchedTerm::whereIn('id', $explained)->delete();
         }
-        Setting::set(self::FULL_RETAG_PENDING_KEY, now()->format('Y-m-d\TH:i:s.uP'));
+        $this->markFullRetagPending();
 
         return $n;
+    }
+
+    /**
+     * After a tag lost an alias: re-tag only the streams that carry it now (an
+     * auto link whose title no longer matches comes off). Nothing else can change.
+     *
+     * @return int streams re-tagged
+     */
+    public function retagCarrying(int $tagId): int
+    {
+        $this->reload();
+        $n = 0;
+        Stream::query()->select('id', 'title', 'channel_id')
+            ->whereIn('id', DB::table('stream_tag')->where('tag_id', $tagId)->select('stream_id'))
+            ->chunkById(500, function ($streams) use (&$n) {
+                $this->tagStreams($streams);
+                $n += $streams->count();
+            });
+
+        return $n;
+    }
+
+    /** The dictionary changed in a way only a full retag + unmatched rebuild settles; streams:fetch does it. */
+    public function markFullRetagPending(): void
+    {
+        Setting::set(self::FULL_RETAG_PENDING_KEY, now()->format('Y-m-d\TH:i:s.uP'));
     }
 
     /**

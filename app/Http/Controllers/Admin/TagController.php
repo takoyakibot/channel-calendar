@@ -61,7 +61,8 @@ class TagController extends Controller
         }
         $tag->aliases()->create(['alias' => $alias, 'created_by_user_id' => $request->user()->id]);
         ActivityLog::record($request->user()->id, 'add_tag_alias', Tag::class, $tag->id, ['alias' => $alias]);
-        app(StreamTagger::class)->retagAll();
+        // Only the streams the new alias reaches; the full retag waits for the next streams:fetch.
+        app(StreamTagger::class)->retagMatching($tag);
 
         return redirect('/admin/tags')->with('success', "「{$alias}」を「{$tag->name}」に追加しました。");
     }
@@ -70,7 +71,10 @@ class TagController extends Controller
     {
         ActivityLog::record($request->user()->id, 'remove_tag_alias', Tag::class, $tagAlias->tag_id, ['alias' => $tagAlias->alias]);
         $tagAlias->delete();
-        app(StreamTagger::class)->retagAll();
+        // Only the streams that carry the tag can lose it; the term may be unmatched again (~1 s).
+        $tagger = app(StreamTagger::class);
+        $tagger->retagCarrying((int) $tagAlias->tag_id);
+        $tagger->rebuildUnmatched();
 
         return redirect('/admin/tags')->with('success', 'エイリアスを削除しました。');
     }
@@ -94,7 +98,9 @@ class TagController extends Controller
         $tag->streams()->detach();
         ActivityLog::record($request->user()->id, 'merge_tag', Tag::class, $into->id, ['from' => $tag->name, 'into' => $into->name]);
         $tag->delete();
-        app(StreamTagger::class)->retagAll();
+        // Aliases and links moved as they were, so streams' tags are right already; the
+        // next streams:fetch re-checks the edge cases (e.g. a tag an admin took off).
+        app(StreamTagger::class)->markFullRetagPending();
 
         return redirect('/admin/tags')->with('success', "「{$tag->name}」を「{$into->name}」に統合しました。");
     }
@@ -102,8 +108,9 @@ class TagController extends Controller
     public function destroy(Request $request, Tag $tag): RedirectResponse
     {
         ActivityLog::record($request->user()->id, 'delete_tag', Tag::class, $tag->id, ['name' => $tag->name, 'kind' => $tag->kind]);
-        $tag->delete();
-        app(StreamTagger::class)->retagAll();
+        $tag->delete();   // its stream links and aliases go with it (cascade)
+        // No other tag changes; only its aliases' terms come back to the unmatched list.
+        app(StreamTagger::class)->rebuildUnmatched();
 
         return redirect('/admin/tags')->with('success', 'タグを削除しました。');
     }

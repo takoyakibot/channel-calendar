@@ -43,11 +43,11 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::delete('video-posts/{videoPost}', [AdminVideoPostController::class, 'destroy']);
     Route::get('tags', [AdminTagController::class, 'index']);
     Route::put('tags/{tag}', [AdminTagController::class, 'update']);
-    Route::delete('tags/{tag}', [AdminTagController::class, 'destroy']);
-    Route::post('tags/{tag}/aliases', [AdminTagController::class, 'addAlias']);
-    Route::post('tags/{tag}/merge', [AdminTagController::class, 'merge']);
-    Route::delete('tag-aliases/{tagAlias}', [AdminTagController::class, 'destroyAlias']);
-    Route::delete('ignored-terms/{ignoredTerm}', [AdminTagController::class, 'unignore']);
+    Route::delete('tags/{tag}', [AdminTagController::class, 'destroy'])->missing(fn () => redirect('/admin/tags')->with('error', '対象が見つかりませんでした。すでに削除・統合されています。'));
+    Route::post('tags/{tag}/aliases', [AdminTagController::class, 'addAlias'])->missing(fn () => redirect('/admin/tags')->with('error', '対象が見つかりませんでした。すでに削除・統合されています。'));
+    Route::post('tags/{tag}/merge', [AdminTagController::class, 'merge'])->missing(fn () => redirect('/admin/tags')->with('error', '対象が見つかりませんでした。すでに削除・統合されています。'));
+    Route::delete('tag-aliases/{tagAlias}', [AdminTagController::class, 'destroyAlias'])->missing(fn () => redirect('/admin/tags')->with('error', '対象が見つかりませんでした。すでに削除・統合されています。'));
+    Route::delete('ignored-terms/{ignoredTerm}', [AdminTagController::class, 'unignore'])->missing(fn () => redirect('/admin/tags')->with('error', '対象が見つかりませんでした。すでに削除・統合されています。'));
     Route::post('terms/classify', [AdminTagController::class, 'classify']);
 });
 

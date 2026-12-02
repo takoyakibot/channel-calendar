@@ -107,4 +107,25 @@ class TagAdminTest extends TestCase
         $this->assertSame(['WOODO!'], $stream->fresh()->tags->pluck('name')->all());
         $this->actingAs($this->admin)->post('/admin/terms/classify', ['term' => 'woodo', 'kind' => 'ignore'])->assertRedirect('/admin/tags')->assertSessionHas('error');
     }
+
+    public function test_removing_an_alias_untags_only_the_streams_it_explained_and_a_repeat_is_harmless(): void
+    {
+        Channel::factory()->create();
+        $mc = Tag::createWithAlias('Minecraft', 'game');
+        $alias = TagAlias::create(['tag_id' => $mc->id, 'alias' => 'マイクラ']);
+        $short = Stream::factory()->create(['title' => '【マイクラ】建築']);
+        $full = Stream::factory()->create(['title' => '【Minecraft】サバイバル']);
+        (new StreamTagger())->retagAll();
+        $this->assertSame(2, $mc->streams()->count());
+
+        $this->actingAs($this->admin)->delete("/admin/tag-aliases/{$alias->id}")->assertRedirect('/admin/tags');
+
+        $this->assertSame([], $short->fresh()->tags->pluck('name')->all());
+        $this->assertSame(['Minecraft'], $full->fresh()->tags->pluck('name')->all());
+        $this->assertDatabaseHas('unmatched_terms', ['term' => 'マイクラ']);
+
+        // The same click again (double submit): back to the page with a note, not a 404.
+        $this->actingAs($this->admin)->delete("/admin/tag-aliases/{$alias->id}")
+            ->assertRedirect('/admin/tags')->assertSessionHas('error');
+    }
 }
