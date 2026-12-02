@@ -30,7 +30,7 @@ class TermController extends Controller
         try {
             $tag = TermClassifier::classify($validated['term'], $validated['kind'], $validated['tag_id'] ?? null, $validated['name'] ?? null, $user?->id);
         } catch (TermAlreadyClassified $e) {
-            return response()->json(['message' => 'この語句は分類済みです。変更は管理者に依頼してください。'], 409);
+            return response()->json(['message' => $e->getMessage() . '変更は管理者に依頼してください。'], 409);
         }
 
         return response()->json([

@@ -29,8 +29,13 @@ final class TermClassifier
         if (mb_strlen($term) < 2) {
             throw ValidationException::withMessages(['term' => '語句が短すぎます。']);
         }
-        if (TagAlias::where('alias', $term)->exists() || IgnoredTerm::where('term', $term)->exists()) {
-            throw new TermAlreadyClassified("Already classified: {$term}");
+        // Say what it already is: 「分類済み」 alone left people guessing (an ignore rule has no tag to see).
+        if ($existing = TagAlias::with('tag')->where('alias', $term)->first()) {
+            $kind = Tag::KIND_LABELS[$existing->tag->kind] ?? 'タグ';
+            throw new TermAlreadyClassified("「{$display}」は既に{$kind}「{$existing->tag->name}」の別名です。");
+        }
+        if (IgnoredTerm::where('term', $term)->exists()) {
+            throw new TermAlreadyClassified("「{$display}」は無視する語句に登録されています。");
         }
 
         $tag = null;
