@@ -51,6 +51,24 @@ class TermClassifyTest extends TestCase
         $this->assertSame(1, Tag::count());
     }
 
+    public function test_a_term_trimmed_by_hand_tags_the_longer_titles_and_clears_the_longer_term(): void
+    {
+        Channel::factory()->create();
+        Stream::factory()->create(['title' => '【マイクラ建築】お城']);
+        Stream::factory()->create(['title' => '【マイクラ】サバイバル']);
+        (new StreamTagger())->retagAll();
+        $this->assertDatabaseHas('unmatched_terms', ['term' => 'マイクラ建築']);
+
+        // Picked up as 「マイクラ建築」, sent as 「マイクラ」.
+        $this->postJson('/api/terms/classify', ['term' => 'マイクラ', 'kind' => 'game', 'name' => 'マイクラ'])
+            ->assertCreated()->assertJsonPath('tag.name', 'マイクラ');
+
+        $this->assertDatabaseHas('tag_aliases', ['alias' => 'マイクラ']);
+        $this->assertDatabaseMissing('tag_aliases', ['alias' => 'マイクラ建築']);
+        $this->assertSame(2, Tag::where('name', 'マイクラ')->first()->streams()->count());
+        $this->assertDatabaseMissing('unmatched_terms', ['term' => 'マイクラ建築']);
+    }
+
     public function test_a_term_can_be_ignored_and_a_classified_term_cannot_be_reclassified(): void
     {
         $this->seedStreams();

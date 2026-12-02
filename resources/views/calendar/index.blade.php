@@ -252,7 +252,8 @@
         .unmatched-btn { padding: 0.1rem 0.45rem; font-size: 0.6875rem; border: 1px solid var(--cc-border-light); border-radius: 9999px; background: var(--cc-surface); color: var(--cc-text-secondary); cursor: pointer; }
         .unmatched-btn:hover { background: var(--cc-surface-alt); color: var(--cc-text); }
         .unmatched-btn.ok { background: var(--cc-active-bg); color: var(--cc-active-text); border-color: var(--cc-active-bg); }
-        .classify-picker { display: inline-flex; gap: 0.25rem; align-items: center; width: 100%; margin-top: 0.25rem; }
+        .classify-picker { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; width: 100%; margin-top: 0.25rem; }
+        .classify-picker .classify-term { font-size: 0.75rem; padding: 0.15rem 0.3rem; border: 1px solid var(--cc-border-light); border-radius: 0.25rem; background: var(--cc-input-bg); color: var(--cc-text); width: 9rem; min-width: 0; }
         .classify-picker select { font-size: 0.75rem; padding: 0.15rem 0.3rem; border: 1px solid var(--cc-border-light); border-radius: 0.25rem; background: var(--cc-input-bg); color: var(--cc-text); max-width: 14rem; }
         .trend-status { font-size: 0.75rem; color: #dc2626; margin-top: 0.25rem; }
         .stream-search { padding: 0.3rem 0.6rem; font-size: 0.8125rem; border: 1px solid var(--cc-border-light); border-radius: 9999px; background: var(--cc-input-bg); color: var(--cc-text); width: 14rem; max-width: 100%; }
@@ -2368,10 +2369,20 @@
             if (old) old.remove();
             var picker = document.createElement('span');
             picker.className = 'classify-picker';
+            // The words to register: what was picked up, trimmed by hand when it caught
+            // extra text (「マイクラ建築」 → 「マイクラ」). Titles that contain it match.
+            var input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'classify-term';
+            input.value = item.display;
+            input.maxLength = 80;
+            input.setAttribute('aria-label', '登録する語句');
             var sel = document.createElement('select');
             var optNew = document.createElement('option');
             optNew.value = '';
-            optNew.textContent = '新しい' + kindLabel(kind) + '「' + item.display + '」';
+            function labelNew() { optNew.textContent = '新しい' + kindLabel(kind) + '「' + (input.value.trim() || item.display) + '」'; }
+            labelNew();
+            input.addEventListener('input', labelNew);
             sel.appendChild(optNew);
             tagList.filter(function (t) { return t.kind === kind; }).forEach(function (t) {
                 var o = document.createElement('option');
@@ -2387,13 +2398,21 @@
             cancel.type = 'button';
             cancel.className = 'unmatched-btn';
             cancel.textContent = '×';
-            ok.addEventListener('click', function () { classifyTerm(item.term, kind, sel.value ? Number(sel.value) : null, item.display, chip); });
+            function submit() {
+                var words = input.value.trim();
+                if (!words) { input.focus(); return; }
+                var edited = words !== item.display;
+                classifyTerm(edited ? words : item.term, kind, sel.value ? Number(sel.value) : null, words, chip, item.term);
+            }
+            ok.addEventListener('click', submit);
+            input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); } });
             cancel.addEventListener('click', function () { picker.remove(); });
+            picker.appendChild(input);
             picker.appendChild(sel);
             picker.appendChild(ok);
             picker.appendChild(cancel);
             chip.appendChild(picker);
-            sel.focus();
+            input.focus();
         }
         function markClassified(chip, text) {
             chip.classList.remove('is-busy');
@@ -2404,7 +2423,8 @@
             note.textContent = text;
             chip.appendChild(note);
         }
-        function classifyTerm(term, kind, tagId, name, chip) {
+        // listedTerm: the unmatched entry the chip stands for, when the words sent were trimmed from it.
+        function classifyTerm(term, kind, tagId, name, chip, listedTerm) {
             chip.classList.add('is-busy');
             setTrendStatus('');
             fetch('/api/terms/classify', {
@@ -2425,7 +2445,7 @@
                 markClassified(chip, done);
                 // The same term's chip in the panel, when classified from the search modal.
                 document.querySelectorAll('#trend-unmatched .unmatched-chip').forEach(function (c) {
-                    if (c.dataset.term === term) markClassified(c, done);
+                    if (c.dataset.term === (listedTerm || term)) markClassified(c, done);
                 });
                 // Ignoring changes no tag, so nothing else needs fetching. Otherwise refresh
                 // tags and rankings, but leave the unmatched list as is so chips don't move.
