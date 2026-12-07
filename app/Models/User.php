@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -34,6 +35,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'anthropic_api_key',
     ];
 
     /**
@@ -47,5 +49,21 @@ class User extends Authenticatable
         'is_admin' => 'boolean',
         'is_banned' => 'boolean',
         'preferences' => 'array',
+        // The user's own Claude API key (schedule import); never sent to the browser.
+        'anthropic_api_key' => 'encrypted',
     ];
+
+    /**
+     * The user's Claude API key, or null when none is stored or it can no longer be
+     * decrypted (APP_KEY rotated): then the page offers to register it again
+     * instead of failing.
+     */
+    public function anthropicApiKey(): ?string
+    {
+        try {
+            return $this->anthropic_api_key;
+        } catch (DecryptException) {
+            return null;
+        }
+    }
 }

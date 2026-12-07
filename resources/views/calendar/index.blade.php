@@ -258,6 +258,21 @@
         .trend-status { font-size: 0.75rem; color: #dc2626; margin-top: 0.25rem; }
         .stream-search { padding: 0.3rem 0.6rem; font-size: 0.8125rem; border: 1px solid var(--cc-border-light); border-radius: 9999px; background: var(--cc-input-bg); color: var(--cc-text); width: 14rem; max-width: 100%; }
         .modal.wide { max-width: 40rem; }
+        /* "まとめて登録": a pasted announcement read into rows to check before registering. */
+        .modal.import { max-width: 48rem; }
+        .modal textarea { width: 100%; padding: 0.5rem; border: 1px solid var(--cc-border-light); border-radius: 0.375rem; font-size: 0.875rem; background: var(--cc-input-bg); color: var(--cc-text); resize: vertical; }
+        .import-rows { max-height: 55vh; overflow-y: auto; margin-top: 0.5rem; border-top: 1px solid var(--cc-border-light); }
+        .import-row { display: grid; grid-template-columns: auto 9rem 6.5rem minmax(0, 1fr) 8.5rem; gap: 0.375rem 0.5rem; align-items: center; padding: 0.5rem 0.25rem; border-bottom: 1px solid var(--cc-border-light); }
+        .import-row input:not([type=checkbox]), .import-row select { padding: 0.35rem 0.4rem; border: 1px solid var(--cc-border-light); border-radius: 0.375rem; font-size: 0.8125rem; background: var(--cc-input-bg); color: var(--cc-text); min-width: 0; }
+        .import-row .import-title, .import-row .import-status { grid-column: 2 / -1; }
+        .import-row .import-status { font-size: 0.75rem; color: var(--cc-text-tertiary); }
+        .import-row .import-status.is-error { color: #dc2626; }
+        .import-row.is-done { opacity: 0.55; }
+        @media (max-width: 640px) {
+            .import-row { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); }
+            .import-row .import-channel, .import-row .import-platform { grid-column: 2 / -1; }
+        }
+        .key-status { font-size: 0.875rem; color: var(--cc-text); margin: 0.75rem 0; }
         /* Month share image (#83): pattern tabs, a preview of the real PNG, and the fold steppers for D. */
         .modal.share-image { max-width: 44rem; }
         .si-tabs { display: flex; gap: 0.375rem; margin-bottom: 0.75rem; }
@@ -411,6 +426,9 @@
             </div>
             <div class="page-head-actions">
                 <button type="button" class="video-btn" id="video-post-btn" title="切り抜き動画や、他チャンネルへの出演を URL から登録（ログイン不要）">📎<span class="btn-label"> 動画を登録</span></button>
+                @auth
+                    <button type="button" class="video-btn" id="import-btn" title="X などの配信予定の告知文を貼り付けて、まとめて登録（Claude API キーが必要）">🤖<span class="btn-label"> まとめて登録</span></button>
+                @endauth
                 <div class="menu">
                     <button type="button" class="video-btn menu-trigger" id="share-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="share-menu">共有 <span aria-hidden="true">▾</span></button>
                     <div class="menu-panel" id="share-menu" role="menu" aria-labelledby="share-menu-btn" hidden>
@@ -440,6 +458,7 @@
                             @if (Auth::user()->is_admin)
                                 <a href="{{ url('/admin/channels') }}" class="menu-item" role="menuitem"><span class="menu-icon">⚙</span><span class="menu-label">管理画面</span></a>
                             @endif
+                            <button type="button" class="menu-item" role="menuitem" id="anthropic-key-btn"><span class="menu-icon">🔑</span><span class="menu-label">Claude API キー</span></button>
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf
                                 <button type="submit" class="menu-item" role="menuitem"><span class="menu-icon">↩</span><span class="menu-label">ログアウト</span></button>
@@ -621,6 +640,54 @@
             <div class="modal-actions">
                 <button type="button" class="btn-cancel" id="modal-cancel">キャンセル</button>
                 <button type="button" class="btn-submit" id="modal-submit">登録</button>
+            </div>
+        </div>
+    </div>
+
+    {{-- The signed-in user's own Claude API key, for "まとめて登録". --}}
+    <div id="key-modal" class="modal-overlay" hidden>
+        <div class="modal">
+            <h3>🔑 Claude API キー</h3>
+            <p class="modal-hint-text">告知文からのまとめて登録に使います。料金はこのキーの Anthropic アカウントに請求されます（Claude Haiku 5.5 で、1 回 1 円未満が目安）。キーは暗号化して保存し、画面には表示しません。</p>
+            <p id="key-status" class="key-status"></p>
+            <div class="modal-field">
+                <label for="key-input">登録するキー</label>
+                <input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" maxlength="300">
+                <a class="modal-hint-text" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">キーを発行する（Claude Console）↗</a>
+            </div>
+            <p id="key-error" class="modal-error" hidden></p>
+            <div class="modal-actions">
+                <button type="button" class="btn-cancel" id="key-delete" hidden>削除</button>
+                <button type="button" class="btn-cancel" id="key-cancel">閉じる</button>
+                <button type="button" class="btn-submit" id="key-save">保存</button>
+            </div>
+        </div>
+    </div>
+
+    {{-- "まとめて登録": Claude reads a pasted announcement into rows; the person checks them before they are registered. --}}
+    <div id="import-modal" class="modal-overlay" hidden>
+        <div class="modal import">
+            <h3>🤖 告知文からまとめて登録</h3>
+            <div id="import-step-text">
+                <div class="modal-field">
+                    <label for="import-text">配信予定の告知文</label>
+                    <textarea id="import-text" rows="10" maxlength="5000" placeholder="例）今週の配信予定&#10;12/8(月) 21:00 雑談&#10;12/10(水) 20:00〜 歌枠&#10;12/12(金) 時間未定 ゲーム"></textarea>
+                    <span class="modal-hint-text">X の告知などをそのまま貼り付けてください。登録した Claude API キーで読み取り、登録の前に結果を確認できます。</span>
+                </div>
+                <p id="import-error" class="modal-error" hidden></p>
+                <div class="modal-actions">
+                    <button type="button" class="btn-cancel" id="import-cancel">キャンセル</button>
+                    <button type="button" class="btn-submit" id="import-read">読み取る</button>
+                </div>
+            </div>
+            <div id="import-step-review" hidden>
+                <p class="modal-hint-text">チェックした予定を登録します。チャンネルや日時が違っていれば直してください。時刻が空欄の予定は「時間未定」で登録されます。</p>
+                <div id="import-rows" class="import-rows"></div>
+                <p id="import-review-error" class="modal-error" hidden></p>
+                <div class="modal-actions">
+                    <button type="button" class="btn-cancel" id="import-back">文章に戻る</button>
+                    <button type="button" class="btn-submit" id="import-submit">登録</button>
+                </div>
             </div>
         </div>
     </div>
@@ -902,6 +969,7 @@
         });
     }
     var CURRENT_USER_ID = @json(Auth::id());
+    var ANTHROPIC_KEY_HINT = @json(\App\Http\Controllers\Api\AnthropicKeyController::hint(Auth::user()?->anthropicApiKey()));
 
     function apiUrl(path, params) {
         var parts = Object.keys(params).map(function (k) {
@@ -2049,6 +2117,256 @@
                     errEl.textContent = 'エラーが発生しました。';
                     errEl.hidden = false;
                 }).finally(function () { modalSubmitBtn.disabled = false; });
+            });
+        }
+
+        // "まとめて登録": the person pastes a schedule announcement, Claude reads it into
+        // rows on their own API key (/api/manual-schedules/extract), they check and fix
+        // the rows, and each checked row is registered as an ordinary manual entry.
+        var keyModal = document.getElementById('key-modal');
+        var importModal = document.getElementById('import-modal');
+        if (keyModal && importModal) {
+            var keyHint = ANTHROPIC_KEY_HINT;
+            var afterKeySaved = null;   // reopen the import dialog once a key is registered
+
+            function bindModalClose(overlay, close) {
+                // Same rule as the other dialogs: only a press that starts on the backdrop closes it.
+                var pressed = false;
+                overlay.addEventListener('mousedown', function (e) { pressed = (e.target === overlay); });
+                overlay.addEventListener('click', function (e) {
+                    if (e.target === overlay && pressed) close();
+                    pressed = false;
+                });
+                document.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape' && !overlay.hidden) close();
+                });
+            }
+            function setError(el, text) { el.textContent = text || ''; el.hidden = !text; }
+            function sendJson(url, method, body) {
+                return csrfFetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: body === undefined ? undefined : JSON.stringify(body),
+                }).then(function (res) {
+                    return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
+                });
+            }
+
+            // --- The key
+            var keyInput = document.getElementById('key-input');
+            var keyError = document.getElementById('key-error');
+            var keySave = document.getElementById('key-save');
+            var keyDelete = document.getElementById('key-delete');
+            function renderKeyStatus() {
+                document.getElementById('key-status').textContent = keyHint ? '登録済み：' + keyHint : '未登録';
+                keyDelete.hidden = !keyHint;
+            }
+            function openKeyModal(then) {
+                ensureSession(true);
+                afterKeySaved = then || null;
+                keyInput.value = '';
+                setError(keyError, '');
+                renderKeyStatus();
+                keyModal.hidden = false;
+                keyInput.focus();
+            }
+            function closeKeyModal() {
+                keyModal.hidden = true;
+                keyInput.value = '';
+                afterKeySaved = null;
+            }
+            bindModalClose(keyModal, closeKeyModal);
+            document.getElementById('key-cancel').addEventListener('click', closeKeyModal);
+            document.getElementById('anthropic-key-btn').addEventListener('click', function () { openKeyModal(); });
+            keySave.addEventListener('click', function () {
+                var key = keyInput.value.trim();
+                if (!key) { setError(keyError, 'キーを入力してください。'); return; }
+                keySave.disabled = true;
+                keySave.textContent = '確認中…';
+                setError(keyError, '');
+                sendJson('/api/anthropic-key', 'PUT', { key: key }).then(function (r) {
+                    if (!r.ok) { setError(keyError, errorText(r.status, r.data, '保存できませんでした。')); return; }
+                    keyHint = r.data.hint;
+                    var then = afterKeySaved;
+                    closeKeyModal();
+                    showToast('Claude API キーを保存しました。');
+                    if (then) then();
+                }).catch(function () {
+                    setError(keyError, '保存できませんでした。');
+                }).finally(function () {
+                    keySave.disabled = false;
+                    keySave.textContent = '保存';
+                });
+            });
+            keyDelete.addEventListener('click', function () {
+                if (!confirm('登録した Claude API キーを削除しますか？')) return;
+                sendJson('/api/anthropic-key', 'DELETE').then(function (r) {
+                    if (!r.ok) { setError(keyError, errorText(r.status, r.data, '削除できませんでした。')); return; }
+                    keyHint = null;
+                    renderKeyStatus();
+                    showToast('Claude API キーを削除しました。');
+                }).catch(function () { setError(keyError, '削除できませんでした。'); });
+            });
+
+            // --- Reading and registering
+            var importText = document.getElementById('import-text');
+            var importError = document.getElementById('import-error');
+            var importRead = document.getElementById('import-read');
+            var importRowsEl = document.getElementById('import-rows');
+            var importReviewError = document.getElementById('import-review-error');
+            var importSubmit = document.getElementById('import-submit');
+            var importRows = [];
+
+            function showImportStep(review) {
+                document.getElementById('import-step-text').hidden = review;
+                document.getElementById('import-step-review').hidden = !review;
+            }
+            function openImportModal() {
+                if (!keyHint) { openKeyModal(openImportModal); return; }
+                ensureSession(true);
+                setError(importError, '');
+                showImportStep(false);
+                importModal.hidden = false;
+                importText.focus();
+            }
+            // The pasted text is kept on close, so a stray click does not lose it.
+            function closeImportModal() { importModal.hidden = true; }
+            bindModalClose(importModal, closeImportModal);
+            document.getElementById('import-btn').addEventListener('click', openImportModal);
+            document.getElementById('import-cancel').addEventListener('click', closeImportModal);
+            document.getElementById('import-back').addEventListener('click', function () {
+                showImportStep(false);
+                importText.focus();
+            });
+
+            // A timed entry must start in the future; an all-day one only needs its day not to be over.
+            function importIsPast(date, time) {
+                var at = new Date(date + 'T' + (time || '00:00'));
+                if (isNaN(at)) return false;
+                return (time ? at : addDays(at, 1)) <= new Date();
+            }
+            function importField(tag, attrs) {
+                var el = document.createElement(tag);
+                Object.keys(attrs).forEach(function (k) { el[k] = attrs[k]; });
+                return el;
+            }
+            function renderImportRows(rows) {
+                importRowsEl.textContent = '';
+                importRows = rows.map(function (row) {
+                    var el = importField('div', { className: 'import-row' });
+                    var check = importField('input', { type: 'checkbox', title: '登録する' });
+                    var date = importField('input', { type: 'date', value: row.date, required: true });
+                    var time = importField('input', { type: 'time', value: row.time || '', title: '空欄なら時間未定' });
+                    var channel = importField('select', { className: 'import-channel' });
+                    channel.appendChild(importField('option', { value: '', textContent: 'チャンネルを選択' + (row.channel_text ? '（' + row.channel_text + '）' : '') }));
+                    channelList.forEach(function (ch) {
+                        channel.appendChild(importField('option', { value: String(ch.id), textContent: ch.name }));
+                    });
+                    channel.value = row.channel_id ? String(row.channel_id) : '';
+                    var platform = importField('select', { className: 'import-platform' });
+                    platform.appendChild(importField('option', { value: '', textContent: 'YouTube / Twitch' }));
+                    platform.appendChild(importField('option', { value: 'tiktok', textContent: 'TikTok LIVE' }));
+                    platform.value = row.platform || '';
+                    var title = importField('input', { type: 'text', className: 'import-title', value: row.title, maxLength: 255, placeholder: '配信タイトル' });
+                    var status = importField('span', { className: 'import-status' });
+
+                    var past = importIsPast(row.date, row.time);
+                    check.checked = !!channel.value && !past;
+                    if (past) status.textContent = '過去の日時のため、チェックを外しています。';
+                    else if (!channel.value) status.textContent = 'チャンネルが分からなかったので、選んでからチェックしてください。';
+
+                    [check, date, time, channel, platform, title, status].forEach(function (c) { el.appendChild(c); });
+                    importRowsEl.appendChild(el);
+                    return { el: el, check: check, date: date, time: time, channel: channel, platform: platform, title: title, status: status, done: false };
+                });
+            }
+            function setRowStatus(row, text, isError) {
+                row.status.textContent = text || '';
+                row.status.classList.toggle('is-error', !!isError);
+            }
+
+            importRead.addEventListener('click', function () {
+                var text = importText.value.trim();
+                if (!text) { setError(importError, '告知文を貼り付けてください。'); return; }
+                importRead.disabled = true;
+                importRead.textContent = '読み取り中…';
+                setError(importError, '');
+                var body = { text: text };
+                if (GROUP_SLUG) body.group = GROUP_SLUG;
+                sendJson('/api/manual-schedules/extract', 'POST', body).then(function (r) {
+                    if (!r.ok) { setError(importError, errorText(r.status, r.data, '読み取れませんでした。')); return; }
+                    var rows = r.data.schedules || [];
+                    if (!rows.length) { setError(importError, '配信予定が見つかりませんでした。'); return; }
+                    renderImportRows(rows);
+                    setError(importReviewError, '');
+                    showImportStep(true);
+                }).catch(function () {
+                    setError(importError, '読み取れませんでした。時間をおいてお試しください。');
+                }).finally(function () {
+                    importRead.disabled = false;
+                    importRead.textContent = '読み取る';
+                });
+            });
+
+            importSubmit.addEventListener('click', function () {
+                setError(importReviewError, '');
+                var targets = importRows.filter(function (row) { return !row.done && row.check.checked; });
+                if (!targets.length) { setError(importReviewError, '登録する予定にチェックを入れてください。'); return; }
+                var invalid = false;
+                targets.forEach(function (row) {
+                    var missing = !row.channel.value ? 'チャンネル' : !row.date.value ? '日付' : !row.title.value.trim() ? 'タイトル' : '';
+                    setRowStatus(row, missing ? missing + 'を入力してください。' : '', !!missing);
+                    if (missing) invalid = true;
+                });
+                if (invalid) return;
+
+                importSubmit.disabled = true;
+                var created = 0, failed = 0;
+                // One at a time: the same endpoint and checks as a single entry, and a
+                // failure (past time, rate limit) stays on its own row.
+                targets.reduce(function (chain, row) {
+                    return chain.then(function () {
+                        var time = row.time.value;
+                        setRowStatus(row, '登録中…');
+                        return sendJson('/api/manual-schedules', 'POST', {
+                            channel_id: Number(row.channel.value),
+                            title: row.title.value.trim(),
+                            source_url: null,
+                            // Browser-local, as in the single-entry dialog.
+                            scheduled_at: new Date(row.date.value + 'T' + (time || '00:00')).toISOString(),
+                            is_all_day: !time,
+                            platform: row.platform.value || null,
+                        }).then(function (r) {
+                            if (r.ok) {
+                                created++;
+                                row.done = true;
+                                row.check.checked = false;
+                                row.el.querySelectorAll('input, select').forEach(function (c) { c.disabled = true; });
+                                row.el.classList.add('is-done');
+                                setRowStatus(row, '登録しました。');
+                            } else {
+                                failed++;
+                                setRowStatus(row, errorText(r.status, r.data, '登録できませんでした。'), true);
+                            }
+                        }, function () {
+                            failed++;
+                            setRowStatus(row, '登録できませんでした。', true);
+                        });
+                    });
+                }, Promise.resolve()).then(function () {
+                    importSubmit.disabled = false;
+                    if (created) {
+                        loadBoard();
+                        if (calendar) calendar.refetchEvents();
+                    }
+                    if (!failed) {
+                        closeImportModal();
+                        importText.value = '';
+                        showToast(created + ' 件の予定を登録しました。');
+                    } else {
+                        setError(importReviewError, (created ? created + ' 件を登録しました。' : '') + '登録できなかった予定は、理由を見て直してから、もう一度「登録」を押してください。');
+                    }
+                });
             });
         }
 

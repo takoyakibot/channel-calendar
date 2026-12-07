@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\AnthropicKeyController;
 use App\Http\Controllers\Api\ChannelController;
 use App\Http\Controllers\Api\ManualScheduleController;
 use App\Http\Controllers\Api\PreferenceController;
+use App\Http\Controllers\Api\ScheduleImportController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\ShareDigestController;
 use App\Http\Controllers\Api\StreamController;
@@ -57,6 +59,10 @@ Route::middleware('web', 'auth', 'admin', 'throttle:api')->group(function () {
 // Signed-in writes keep the 60/min limit that used to cover the whole API.
 Route::middleware('web', 'auth', 'throttle:api')->group(function () {
     Route::post('/manual-schedules', [ManualScheduleController::class, 'store']);
+    // Reading a pasted announcement runs on the user's own Claude API key.
+    Route::post('/manual-schedules/extract', [ScheduleImportController::class, 'extract'])->middleware('throttle:10,1');
+    Route::put('/anthropic-key', [AnthropicKeyController::class, 'update'])->middleware('throttle:10,1');
+    Route::delete('/anthropic-key', [AnthropicKeyController::class, 'destroy']);
     Route::delete('/manual-schedules/{manualSchedule}', [ManualScheduleController::class, 'destroy']);
     Route::get('/preferences', [PreferenceController::class, 'show']);
     Route::put('/preferences', [PreferenceController::class, 'update']);
