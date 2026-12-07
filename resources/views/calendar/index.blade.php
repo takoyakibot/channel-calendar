@@ -853,6 +853,54 @@
     var IS_LOGGED_IN = @json(Auth::check());
     var IS_ADMIN = @json((bool) Auth::user()?->is_admin);
     var CSRF_TOKEN = @json(csrf_token());
+    // A page left open past the session lifetime still holds the token it was rendered
+    // with, and the server refuses it with a 419. csrfFetch sends the current token and,
+    // on a 419, picks up a live one from /api/session (the remember cookie signs the user
+    // back in on the way) and sends once more, so nothing typed is lost. ensureSession
+    // runs as a form opens: if the page has sat a while it refreshes the token up front,
+    // and when the login itself is gone it reloads now rather than after the typing.
+    var SESSION_CHECK_AFTER_MS = 10 * 60 * 1000;
+    var sessionCheckedAt = Date.now();
+    var sessionRefreshing = null;
+    function refreshSession() {
+        if (!sessionRefreshing) {
+            sessionRefreshing = fetch('/api/session', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+                .then(function (res) {
+                    if (!res.ok) throw new Error('/api/session ' + res.status);
+                    return res.json();
+                })
+                .then(function (data) {
+                    CSRF_TOKEN = data.csrf_token;
+                    sessionCheckedAt = Date.now();
+                    return data;
+                })
+                .finally(function () { sessionRefreshing = null; });
+        }
+        return sessionRefreshing;
+    }
+    function ensureSession(requiresLogin) {
+        if (Date.now() - sessionCheckedAt < SESSION_CHECK_AFTER_MS) return;
+        refreshSession().then(function (data) {
+            if (requiresLogin && IS_LOGGED_IN && !data.authenticated) {
+                alert('ログインの有効期限が切れたため、ページを再読み込みします。');
+                location.reload();
+            }
+        }).catch(function () {});
+    }
+    function csrfFetch(url, options) {
+        function send() {
+            var headers = Object.assign({}, options.headers, { 'X-CSRF-TOKEN': CSRF_TOKEN });
+            return fetch(url, Object.assign({}, options, { headers: headers }));
+        }
+        return send().then(function (res) {
+            if (res.status !== 419) {
+                if (res.ok) sessionCheckedAt = Date.now();
+                return res;
+            }
+            // A 419 is refused before anything runs, so sending again is safe.
+            return refreshSession().then(send, function () { return res; });
+        });
+    }
     var CURRENT_USER_ID = @json(Auth::id());
 
     function apiUrl(path, params) {
@@ -1199,9 +1247,9 @@
                             e.preventDefault();
                             e.stopPropagation();
                             if (!confirm('「' + t.name + '」をこの配信から外しますか？')) return;
-                            fetch('/api/streams/' + ev.id + '/tags/' + t.id, {
+                            csrfFetch('/api/streams/' + ev.id + '/tags/' + t.id, {
                                 method: 'DELETE',
-                                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, Accept: 'application/json' },
+                                headers: { Accept: 'application/json' },
                             }).then(function (res) {
                                 if (res.ok) { loadBoard(); return; }
                                 return res.json().catch(function () { return {}; }).then(function (d) { alert(errorText(res.status, d, '外せませんでした。')); });
@@ -1247,9 +1295,9 @@
                     e.preventDefault();
                     e.stopPropagation();
                     if (!confirm('この予定を削除しますか？')) return;
-                    fetch('/api/manual-schedules/' + props.manual_schedule_id, {
+                    csrfFetch('/api/manual-schedules/' + props.manual_schedule_id, {
                         method: 'DELETE',
-                        headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, Accept: 'application/json' },
+                        headers: { Accept: 'application/json' },
                     }).then(function (res) {
                         if (res.ok) { loadBoard(); if (calendar) calendar.refetchEvents(); }
                         else { res.json().catch(function () { return {}; }).then(function (d) { alert(errorText(res.status, d, '削除に失敗しました。')); }); }
@@ -1911,6 +1959,7 @@
         }
         function openModal(dateStr) {
             if (!modalOverlay) return;
+            ensureSession(true);
             modalDate = dateStr;
             var parts = dateStr.split('-');
             document.getElementById('modal-date-label').textContent = parts[1] + '/' + parts[2];
@@ -1982,9 +2031,9 @@
                 // "YYYY-MM-DDTHH:MM" without an offset is parsed as browser-local time;
                 // send the absolute instant so the server does not read it as UTC.
                 var datetime = new Date(modalDate + 'T' + time).toISOString();
-                fetch('/api/manual-schedules', {
+                csrfFetch('/api/manual-schedules', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, Accept: 'application/json' },
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
                     body: JSON.stringify({ channel_id: Number(channelId), title: title, source_url: sourceUrl || null, scheduled_at: datetime, is_all_day: allDay, platform: platform || null }),
                 }).then(function (res) {
                     if (res.ok) {
@@ -2070,6 +2119,7 @@
                 vpMembers.appendChild(more);
             }
             function openVideoModal() {
+                ensureSession(false);
                 vpUrl.value = '';
                 vpReady = null;
                 vpSubmit.disabled = true;
@@ -2139,9 +2189,9 @@
                 }
                 var kindInput = document.querySelector('input[name="vp-kind"]:checked');
                 vpSubmit.disabled = true;
-                fetch('/api/video-posts', {
+                csrfFetch('/api/video-posts', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, Accept: 'application/json' },
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
                     body: JSON.stringify({ url: vpUrl.value.trim(), kind: kindInput ? kindInput.value : 'clip', channel_ids: ids }),
                 }).then(function (res) {
                     return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
@@ -2436,9 +2486,9 @@
         function classifyTerm(term, kind, tagId, name, chip, listedTerm) {
             chip.classList.add('is-busy');
             setTrendStatus('');
-            fetch('/api/terms/classify', {
+            csrfFetch('/api/terms/classify', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, Accept: 'application/json' },
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
                 body: JSON.stringify({ term: term, kind: kind, tag_id: tagId, name: name }),
             }).then(function (res) {
                 return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
@@ -2771,6 +2821,7 @@
 
         function openTagModal(ev) {
             if (!tagModal) return;
+            ensureSession(false);
             tagModalStreamId = ev.id;
             tagModalEvent = ev;
             tagModalAttached = {};
@@ -2856,9 +2907,9 @@
                 showToast('「' + name + '」を付けられませんでした。' + (message ? '（' + message + '）' : '時間をおいて、もう一度お試しください。'));
             }
 
-            fetch('/api/streams/' + streamId + '/tags', {
+            csrfFetch('/api/streams/' + streamId + '/tags', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, Accept: 'application/json' },
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
                 body: JSON.stringify(opt.create ? { name: opt.create, kind: kind } : { tag_id: opt.tag.id }),
             }).then(function (res) {
                 return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
@@ -2955,9 +3006,9 @@
                 view: document.querySelector('.view-toggle button.is-active')?.dataset.view || 'board',
                 filter_collapsed: filterCollapsed,
             };
-            fetch('/api/preferences', {
+            csrfFetch('/api/preferences', {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, Accept: 'application/json' },
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
                 body: JSON.stringify(data),
             }).catch(function () {});
         }

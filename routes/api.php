@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ChannelController;
 use App\Http\Controllers\Api\ManualScheduleController;
 use App\Http\Controllers\Api\PreferenceController;
+use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\ShareDigestController;
 use App\Http\Controllers\Api\StreamController;
 use App\Http\Controllers\Api\StreamTagController;
@@ -45,6 +46,8 @@ Route::middleware('web')->group(function () {
     Route::post('/video-posts', [VideoPostController::class, 'store'])->middleware('throttle:10,1');
     Route::post('/terms/classify', [TermController::class, 'classify'])->middleware('throttle:10,1');
     Route::post('/streams/{stream}/tags', [StreamTagController::class, 'store'])->middleware('throttle:10,1');
+    // A fresh CSRF token for a page that has been open longer than the session lifetime.
+    Route::get('/session', [SessionController::class, 'show'])->middleware('throttle:30,1');
 });
 
 Route::middleware('web', 'auth', 'admin', 'throttle:api')->group(function () {
