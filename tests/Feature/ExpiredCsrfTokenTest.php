@@ -49,6 +49,22 @@ class ExpiredCsrfTokenTest extends TestCase
         $this->assertStringContainsString('有効期限', $request->session()->get('error'));
     }
 
+    public function test_expired_token_elsewhere_keeps_what_was_typed_but_not_passwords(): void
+    {
+        $request = Request::create('/admin/groups', 'POST', ['name' => '新しいグループ', 'password' => 'secret', '_token' => 'stale']);
+        $request->headers->set('referer', url('/admin/groups/create'));
+        $session = $this->app['session.store'];
+        $session->start();
+        $request->setLaravelSession($session);
+
+        app(Handler::class)->render($request, new TokenMismatchException('CSRF token mismatch.'));
+
+        $old = $request->session()->get('_old_input');
+        $this->assertSame('新しいグループ', $old['name']);
+        $this->assertArrayNotHasKey('password', $old);
+        $this->assertArrayNotHasKey('_token', $old);
+    }
+
     public function test_expired_token_on_json_request_is_still_a_419(): void
     {
         $request = $this->requestWithSession('/api/manual-schedules', 'POST', ['HTTP_ACCEPT' => 'application/json']);

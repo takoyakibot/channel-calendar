@@ -57,7 +57,10 @@ class Handler extends ExceptionHandler
             // container-bound request, which is not necessarily the one that failed.
             $backTo = $request->headers->get('referer') ?: url('/');
 
-            return redirect($backTo)->with('error', 'ページの有効期限が切れました。お手数ですが、もう一度操作してください。');
+            // Carry what was typed back too, so forms that read old() come back filled in.
+            return redirect($backTo)
+                ->withInput($request->except(array_merge($this->dontFlash, ['_token', '_method'])))
+                ->with('error', 'ページの有効期限が切れました。入力内容はそのままなので、もう一度送信してください。');
         });
     }
 }
