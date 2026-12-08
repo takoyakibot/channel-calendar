@@ -100,6 +100,7 @@
         .tweet-preview-text { font-size: 0.8125rem; line-height: 1.5; color: var(--cc-text-sub); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow-y: auto; user-select: text; cursor: text; }
         .tweet-preview-note { margin-top: 0.375rem; font-size: 0.6875rem; color: var(--cc-text-tertiary); }
         .modal-hint-text { font-size: 0.75rem; color: var(--cc-text-tertiary); }
+        .modal-preview-status { display: block; margin: 0.75rem 0 0; }
         .modal-hint a { color: #2563eb; text-decoration: none; }
         .modal-hint a:hover { text-decoration: underline; }
 
@@ -629,19 +630,20 @@
                 <input type="url" id="modal-source-url" placeholder="https://x.com/... 告知ツイートなど" maxlength="2048">
                 <p class="modal-hint">
                     <a id="modal-x-search" href="#" target="_blank" rel="noopener noreferrer" hidden>𝕏 このチャンネルの告知を X で探す ↗</a>
-                    <span id="modal-preview-status" hidden></span>
                 </p>
-                {{-- Full post text, selectable, so the relevant part can be copied into the title. --}}
-                <div id="modal-tweet-preview" class="tweet-preview" hidden>
-                    <div class="tweet-preview-author" id="modal-tweet-author"></div>
-                    <div class="tweet-preview-text" id="modal-tweet-text"></div>
-                    <div class="tweet-preview-note">必要な部分を選択してコピーし、タイトルに貼り付けてください。</div>
-                </div>
             </div>
             <p id="modal-error" class="modal-error" hidden></p>
             <div class="modal-actions">
                 <button type="button" class="btn-cancel" id="modal-cancel">キャンセル</button>
                 <button type="button" class="btn-submit" id="modal-submit">登録</button>
+            </div>
+            {{-- Below the buttons so that loading the post doesn't move them. The full post
+                 text is selectable, so the relevant part can be copied into the title. --}}
+            <p id="modal-preview-status" class="modal-hint-text modal-preview-status" hidden></p>
+            <div id="modal-tweet-preview" class="tweet-preview" hidden>
+                <div class="tweet-preview-author" id="modal-tweet-author"></div>
+                <div class="tweet-preview-text" id="modal-tweet-text"></div>
+                <div class="tweet-preview-note">必要な部分を選択してコピーし、タイトルに貼り付けてください。</div>
             </div>
         </div>
     </div>
