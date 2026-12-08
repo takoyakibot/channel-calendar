@@ -377,8 +377,10 @@
         .add-btn { display: flex; align-items: center; justify-content: center; width: 100%; padding: 0.25rem 0; margin-top: auto; border: 1px dashed var(--cc-border-light); border-radius: 0.375rem; background: transparent; color: var(--cc-text-muted); font-size: 1rem; cursor: pointer; transition: background 0.1s, color 0.1s; }
         .add-btn:hover { background: var(--cc-surface-alt); color: var(--cc-text-secondary); border-color: var(--cc-text-muted); }
 
-        .modal-overlay { position: fixed; inset: 0; z-index: 100; background: var(--cc-modal-overlay); display: flex; align-items: center; justify-content: center; padding: 1rem; }
-        .modal { background: var(--cc-surface); border-radius: 0.75rem; box-shadow: 0 20px 60px rgb(0 0 0 / 0.15); width: 100%; max-width: 24rem; padding: 1.5rem; }
+        /* A modal taller than the viewport scrolls inside the overlay; margin:auto centres it
+           only while it fits, so its top and its buttons are never pushed off-screen. */
+        .modal-overlay { position: fixed; inset: 0; z-index: 100; background: var(--cc-modal-overlay); display: flex; padding: 1rem; overflow-y: auto; overscroll-behavior: contain; }
+        .modal { background: var(--cc-surface); border-radius: 0.75rem; box-shadow: 0 20px 60px rgb(0 0 0 / 0.15); width: 100%; max-width: 24rem; padding: 1.5rem; margin: auto; }
         .modal h3 { font-size: 1rem; font-weight: 700; color: var(--cc-text); margin: 0 0 1rem; }
         .modal .modal-field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
         .modal .modal-field label { font-size: 0.75rem; font-weight: 600; color: var(--cc-text-tertiary); }
