@@ -100,7 +100,16 @@
         .tweet-preview-text { font-size: 0.8125rem; line-height: 1.5; color: var(--cc-text-sub); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow-y: auto; user-select: text; cursor: text; }
         .tweet-preview-note { margin-top: 0.375rem; font-size: 0.6875rem; color: var(--cc-text-tertiary); }
         .modal-hint-text { font-size: 0.75rem; color: var(--cc-text-tertiary); }
-        .modal-preview-status { display: block; margin: 0.75rem 0 0; }
+        /* Schedule modal: nothing changes height after it opens. */
+        .hint-stack { display: grid; }
+        .hint-stack > * { grid-area: 1 / 1; }
+        .hint-stack > .is-off { visibility: hidden; }
+        .post-box { height: 10rem; display: flex; flex-direction: column; gap: 0.25rem; }
+        .post-box .tweet-preview-author { margin-bottom: 0; }
+        .post-box .tweet-preview-text { flex: 1; min-height: 0; max-height: none; }
+        #schedule-modal input:disabled { opacity: 0.45; }
+        #schedule-modal .modal-actions { align-items: flex-start; }
+        #schedule-modal .modal-actions .modal-error { flex: 1; min-width: 0; margin: 0; align-self: center; }
         .modal-hint a { color: #2563eb; text-decoration: none; }
         .modal-hint a:hover { text-decoration: underline; }
 
@@ -619,31 +628,36 @@
                     <input type="checkbox" id="modal-all-day" checked>
                     時間未定（その日のどこかで配信）
                 </label>
-                <span class="modal-hint-text" id="modal-all-day-hint">時間が分かっている場合だけチェックを外して入力してください。公式の配信枠が立てば、この予定は自動的に消えます。</span>
+                {{-- Both hints share one grid cell, so switching platform doesn't change the height. --}}
+                <span class="modal-hint-text hint-stack" id="modal-all-day-hint">
+                    <span data-platform="">時間が分かっている場合だけチェックを外して入力してください。公式の配信枠が立てば、この予定は自動的に消えます。</span>
+                    <span data-platform="tiktok" class="is-off">時間が分かっている場合だけチェックを外して入力してください。TikTok LIVE は自動で取り込めないため、この予定はその日（時間指定なら3時間後）まで残ります。</span>
+                </span>
             </div>
-            <div class="modal-field" id="modal-time-field" hidden>
+            <div class="modal-field">
                 <label for="modal-time">時間</label>
-                <input type="time" id="modal-time" value="20:00">
+                <input type="time" id="modal-time" value="20:00" disabled>
             </div>
             <div class="modal-field">
                 <label for="modal-source-url">情報元URL（任意）</label>
                 <input type="url" id="modal-source-url" placeholder="https://x.com/... 告知ツイートなど" maxlength="2048">
                 <p class="modal-hint">
-                    <a id="modal-x-search" href="#" target="_blank" rel="noopener noreferrer" hidden>𝕏 このチャンネルの告知を X で探す ↗</a>
+                    <a id="modal-x-search" href="#" target="_blank" rel="noopener noreferrer" style="visibility: hidden">𝕏 このチャンネルの告知を X で探す ↗</a>
                 </p>
+                {{-- A fixed-height box that is always shown, so loading the post moves nothing.
+                     The post text is selectable, so the relevant part can be copied into the title. --}}
+                <div id="modal-tweet-preview" class="tweet-preview post-box">
+                    <div class="modal-hint-text" id="modal-preview-status">X の投稿 URL を入れると、ここに本文が出ます。</div>
+                    <div class="tweet-preview-author" id="modal-tweet-author"></div>
+                    <div class="tweet-preview-text" id="modal-tweet-text"></div>
+                    <div class="tweet-preview-note">必要な部分を選択してコピーし、タイトルに貼り付けてください。</div>
+                </div>
             </div>
-            <p id="modal-error" class="modal-error" hidden></p>
             <div class="modal-actions">
+                {{-- Beside the buttons rather than above them, so an error doesn't push them down. --}}
+                <p id="modal-error" class="modal-error" hidden></p>
                 <button type="button" class="btn-cancel" id="modal-cancel">キャンセル</button>
                 <button type="button" class="btn-submit" id="modal-submit">登録</button>
-            </div>
-            {{-- Below the buttons so that loading the post doesn't move them. The full post
-                 text is selectable, so the relevant part can be copied into the title. --}}
-            <p id="modal-preview-status" class="modal-hint-text modal-preview-status" hidden></p>
-            <div id="modal-tweet-preview" class="tweet-preview" hidden>
-                <div class="tweet-preview-author" id="modal-tweet-author"></div>
-                <div class="tweet-preview-text" id="modal-tweet-text"></div>
-                <div class="tweet-preview-note">必要な部分を選択してコピーし、タイトルに貼り付けてください。</div>
             </div>
         </div>
     </div>
@@ -1957,6 +1971,7 @@
 
         var modalOverlay = document.getElementById('schedule-modal');
         var modalDate = '';
+        var PREVIEW_IDLE = modalOverlay ? document.getElementById('modal-preview-status').textContent : '';
 
         // "Find announcements on X" link follows the channel chosen in the modal.
         function updateModalXSearch() {
@@ -1966,22 +1981,22 @@
             var ch = channelList.find(function (c) { return String(c.id) === String(select.value); });
             if (ch && ch.x_handle) {
                 link.href = xSearchUrl(ch.x_handle, ch.x_search_keywords);
-                link.hidden = false;
+                link.style.visibility = '';
             } else {
-                link.hidden = true;
+                link.style.visibility = 'hidden';
             }
         }
         if (modalOverlay) {
             document.getElementById('modal-channel').addEventListener('change', updateModalXSearch);
             document.getElementById('modal-all-day').addEventListener('change', function () {
-                document.getElementById('modal-time-field').hidden = this.checked;
+                document.getElementById('modal-time').disabled = this.checked;
             });
             // TikTok LIVE can't be fetched, so its entry is never replaced by a real stream.
-            var ALL_DAY_HINT = document.getElementById('modal-all-day-hint').textContent;
             document.getElementById('modal-platform').addEventListener('change', function () {
-                document.getElementById('modal-all-day-hint').textContent = this.value === 'tiktok'
-                    ? '時間が分かっている場合だけチェックを外して入力してください。TikTok LIVE は自動で取り込めないため、この予定はその日（時間指定なら3時間後）まで残ります。'
-                    : ALL_DAY_HINT;
+                var platform = this.value;
+                document.querySelectorAll('#modal-all-day-hint > [data-platform]').forEach(function (el) {
+                    el.classList.toggle('is-off', el.dataset.platform !== platform);
+                });
             });
 
             // Paste a post URL → pick the channel whose X account posted it, then pull
@@ -1999,19 +2014,17 @@
                 }
                 return ch;
             }
-            var tweetPreview = document.getElementById('modal-tweet-preview');
             function hideTweetPreview() {
-                tweetPreview.hidden = true;
                 document.getElementById('modal-tweet-text').textContent = '';
                 document.getElementById('modal-tweet-author').textContent = '';
             }
             document.getElementById('modal-source-url').addEventListener('change', function () {
                 var url = this.value.trim();
                 var match = url.match(TWEET_URL);
-                if (!match) { hideTweetPreview(); return; }
+                if (!match) { previewStatus.textContent = PREVIEW_IDLE; hideTweetPreview(); return; }
                 var matched = selectChannelByXHandle(match[1]);
                 previewStatus.textContent = '投稿を読み込み中…';
-                previewStatus.hidden = false;
+                hideTweetPreview();
                 fetch('/api/tweet-preview?url=' + encodeURIComponent(url), { headers: { Accept: 'application/json' } })
                     .then(function (res) { return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); })
                     .then(function (r) {
@@ -2024,7 +2037,6 @@
                         // picking the title to the person registering.
                         document.getElementById('modal-tweet-author').textContent = (r.data.author_name || '') + (r.data.author_handle ? ' @' + r.data.author_handle : '');
                         document.getElementById('modal-tweet-text').textContent = r.data.text || '';
-                        tweetPreview.hidden = !r.data.text;
                     })
                     .catch(function () { previewStatus.textContent = '投稿を取得できませんでした。'; hideTweetPreview(); });
             });
@@ -2041,8 +2053,9 @@
             var platformSelect = document.getElementById('modal-platform');
             platformSelect.value = '';
             platformSelect.dispatchEvent(new Event('change'));
-            document.getElementById('modal-preview-status').hidden = true;
-            document.getElementById('modal-tweet-preview').hidden = true;
+            document.getElementById('modal-preview-status').textContent = PREVIEW_IDLE;
+            document.getElementById('modal-tweet-author').textContent = '';
+            document.getElementById('modal-tweet-text').textContent = '';
 
             var modalChannel = document.getElementById('modal-channel');
             if (modalChannel.options.length === 0) {
