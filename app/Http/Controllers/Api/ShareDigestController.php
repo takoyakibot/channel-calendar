@@ -18,7 +18,7 @@ class ShareDigestController extends Controller
         $withChannel = $request->boolean('channels', true);
 
         if (! $request->filled('group')) {
-            return response()->json(['text' => StreamDigest::current(withChannel: $withChannel)]);
+            return response()->json(['text' => StreamDigest::current(withChannel: $withChannel, withManual: true)]);
         }
 
         $group = Group::resolvePath($request->input('group'));
@@ -30,7 +30,7 @@ class ShareDigestController extends Controller
             ->all();
 
         return response()->json([
-            'text' => StreamDigest::current($channelIds, url('/' . $group->path), $group->name, $withChannel),
+            'text' => StreamDigest::current($channelIds, url('/' . $group->path), $group->name, $withChannel, withManual: true),
         ]);
     }
 }
