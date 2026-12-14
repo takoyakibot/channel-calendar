@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\ManualSchedule;
 use App\Models\Stream;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -24,8 +25,9 @@ class StreamDigest
      *
      * @param  array<int, int>|null  $channelIds  null = every channel
      * @param  bool  $withChannel  false drops the channel name from each line (e.g. a one-person group)
+     * @param  bool  $withManual  also list manual schedules still ahead (the share button does; the bot's daily post does not)
      */
-    public static function current(?array $channelIds = null, ?string $site = null, ?string $label = null, bool $withChannel = true): ?string
+    public static function current(?array $channelIds = null, ?string $site = null, ?string $label = null, bool $withChannel = true, bool $withManual = false): ?string
     {
         $streams = fn () => Stream::with('channel')
             ->whereHas('channel', fn (Builder $q) => $q->where('is_active', true))
@@ -34,12 +36,24 @@ class StreamDigest
         $live = $streams()->where('status', 'live')->orderBy('scheduled_at')->get();
         $upcoming = $streams()->where('status', 'upcoming')->where('scheduled_at', '>', now())->orderBy('scheduled_at')->get();
 
+        if ($withManual) {
+            $manual = ManualSchedule::with('channel')
+                ->whereHas('channel', fn (Builder $q) => $q->where('is_active', true))
+                ->when($channelIds !== null, fn (Builder $q) => $q->whereIn('channel_id', $channelIds))
+                // Timed entries until their time; all-day ones (stored as the local midnight) until their day ends.
+                ->where(fn (Builder $q) => $q
+                    ->where(fn (Builder $t) => $t->where('is_all_day', false)->where('scheduled_at', '>', now()))
+                    ->orWhere(fn (Builder $a) => $a->where('is_all_day', true)->where('scheduled_at', '>', now()->subDay())))
+                ->get();
+            $upcoming = $upcoming->concat($manual)->sortBy(fn ($entry) => $entry->scheduled_at->getTimestamp())->values();
+        }
+
         return self::text($live, $upcoming, now(), $site, $label, $withChannel);
     }
 
     /**
      * @param  Collection<int, Stream>  $live
-     * @param  Collection<int, Stream>  $upcoming  chronological
+     * @param  Collection<int, Stream|ManualSchedule>  $upcoming  chronological
      */
     public static function text(Collection $live, Collection $upcoming, Carbon $now, ?string $site = null, ?string $label = null, bool $withChannel = true): ?string
     {
@@ -55,10 +69,11 @@ class StreamDigest
         foreach ($live as $stream) {
             $entries[] = self::line('🔴 配信中 ', $stream, $withChannel);
         }
-        foreach ($upcoming as $stream) {
-            $at = $stream->scheduled_at->copy()->setTimezone('Asia/Tokyo');
-            $prefix = ($at->isSameDay($today) ? '' : $at->format('n/j') . ' ') . $at->format('H:i') . ' ';
-            $entries[] = self::line($prefix, $stream, $withChannel);
+        foreach ($upcoming as $entry) {
+            $at = $entry->scheduled_at->copy()->setTimezone('Asia/Tokyo');
+            $allDay = $entry instanceof ManualSchedule && $entry->is_all_day;
+            $prefix = ($at->isSameDay($today) ? '' : $at->format('n/j') . ' ') . ($allDay ? '終日' : $at->format('H:i')) . ' ';
+            $entries[] = self::line($prefix, $entry, $withChannel);
         }
 
         // Add lines while the whole post (with the footer it would need) still fits.
@@ -81,10 +96,10 @@ class StreamDigest
         return $remaining > 0 ? "他 {$remaining} 件 → {$site}" : $site;
     }
 
-    private static function line(string $prefix, Stream $stream, bool $withChannel): string
+    private static function line(string $prefix, Stream|ManualSchedule $stream, bool $withChannel): string
     {
         $base = $prefix . ($withChannel ? $stream->channel->shortName() . ' / ' : '');
-        $title = ($stream->is_members_only ? '🔒 ' : '') . trim(preg_replace('/\s+/u', ' ', $stream->title) ?? $stream->title);
+        $title = ($stream instanceof Stream && $stream->is_members_only ? '🔒 ' : '') . trim(preg_replace('/\s+/u', ' ', $stream->title) ?? $stream->title);
 
         $budget = max(6, self::LINE_MAX - StreamAnnouncement::weightedLength($base));
         if (StreamAnnouncement::weightedLength($title) > $budget) {
