@@ -25,9 +25,9 @@ class Kernel extends ConsoleKernel
         // Past videos of channels not fully imported yet (new channels included),
         // 100 playlist pages = 200 quota units a night; resumes where it stopped.
         $schedule->command('streams:backfill')->dailyAt('04:00')->timezone('Asia/Tokyo')->withoutOverlapping();
-        // One X post a day (pay-per-use pricing makes per-stream posts too costly):
-        // what is live at noon JST plus the reservations still ahead.
-        $schedule->command('streams:digest')->dailyAt('12:00')->timezone('Asia/Tokyo')->withoutOverlapping();
+        // The daily X post (streams:digest) is off: the X API credits ran out and every
+        // run failed with HTTP 402. The command still works by hand; add
+        // ->dailyAt('12:00')->timezone('Asia/Tokyo') back here to resume it.
     }
 
     /**
