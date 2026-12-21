@@ -51,10 +51,14 @@ class StreamUpserterTest extends TestCase
         $this->assertTrue(Stream::first()->verified_at->gt(now()->subMinute()));
     }
 
-    public function test_a_broadcast_started_on_another_day_than_its_schedule_is_placed_at_its_actual_start(): void
+    public function test_a_broadcast_that_went_live_is_placed_at_its_actual_start(): void
     {
         $channel = Channel::factory()->create();
         $upserter = new StreamUpserter();
+
+        // While upcoming, the schedule is all there is.
+        $upserter->upsert($channel, $this->detail(['scheduled_at' => '2026-12-16T03:56:27Z']));
+        $this->assertSame('2026-12-16 03:56:27', Stream::first()->scheduled_at->utc()->format('Y-m-d H:i:s'));
 
         // A frame reserved for 12/16 and used on 12/21: the stale schedule would make
         // the calendar draw one bar across five days.
@@ -64,16 +68,10 @@ class StreamUpserterTest extends TestCase
         ]));
         $this->assertSame('2026-12-20 16:09:01', Stream::first()->scheduled_at->utc()->format('Y-m-d H:i:s'));
 
-        // A late start on the same day (JST) keeps its announced schedule.
+        // A few minutes late counts too.
         $upserter->upsert($channel, $this->detail([
-            'video_id' => 'v2', 'scheduled_at' => '2026-12-01T00:00:00Z', 'actual_start_at' => '2026-12-01T14:30:00Z', 'status' => 'live',
+            'video_id' => 'v2', 'scheduled_at' => '2026-12-01T12:00:00Z', 'actual_start_at' => '2026-12-01T12:04:00Z', 'status' => 'live',
         ]));
-        $this->assertSame('2026-12-01 00:00:00', Stream::where('video_id', 'v2')->first()->scheduled_at->utc()->format('Y-m-d H:i:s'));
-
-        // Ten minutes late, but past midnight JST (23:55 → 00:05): placed on the day it went live.
-        $upserter->upsert($channel, $this->detail([
-            'video_id' => 'v3', 'scheduled_at' => '2026-12-01T14:55:00Z', 'actual_start_at' => '2026-12-01T15:05:00Z', 'status' => 'live',
-        ]));
-        $this->assertSame('2026-12-01 15:05:00', Stream::where('video_id', 'v3')->first()->scheduled_at->utc()->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-01 12:04:00', Stream::where('video_id', 'v2')->first()->scheduled_at->utc()->format('Y-m-d H:i:s'));
     }
 }

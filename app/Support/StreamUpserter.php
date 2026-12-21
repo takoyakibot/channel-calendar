@@ -14,15 +14,6 @@ use Illuminate\Support\Carbon;
 final class StreamUpserter
 {
     /**
-     * A broadcast that went live on another day (in this timezone) than its
-     * scheduledStartTime was not run to that schedule: a frame reserved days ahead
-     * and used later, or one set for a later day and started early. Its actual start
-     * then takes the schedule's place, or the calendar draws one bar from the stale
-     * schedule to the real end.
-     */
-    public const CALENDAR_TIMEZONE = 'Asia/Tokyo';
-
-    /**
      * @param  ?Carbon  $windowStart  ended videos older than this are skipped (null: keep everything)
      * @param  ?bool  $membersOnly  true/false from playlist evidence; null leaves the stored flag alone
      * @param  ?Stream  $existing  the row for this video when the caller already loaded it (saves a lookup)
@@ -36,12 +27,11 @@ final class StreamUpserter
                 return null;
             }
             $type = 'stream';
-            $scheduledAt = $detail['scheduled_at'];
-            if ($detail['actual_start_at'] !== null
-                && Carbon::parse($detail['actual_start_at'])->setTimezone(self::CALENDAR_TIMEZONE)->toDateString()
-                    !== Carbon::parse($scheduledAt)->setTimezone(self::CALENDAR_TIMEZONE)->toDateString()) {
-                $scheduledAt = $detail['actual_start_at'];
-            }
+            // Once it has gone live, the real start replaces the schedule: a frame
+            // reserved days ahead and used later would otherwise stretch one bar from
+            // the stale schedule to the real end, and a late start would sit at a time
+            // nobody was live.
+            $scheduledAt = $detail['actual_start_at'] ?? $detail['scheduled_at'];
         } else {
             $scheduledAt = $detail['published_at'] ?? null;
             if ($scheduledAt === null) {
