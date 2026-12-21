@@ -14,12 +14,13 @@ use Illuminate\Support\Carbon;
 final class StreamUpserter
 {
     /**
-     * A broadcast that went live this far from its scheduledStartTime was not run to
-     * that schedule: a frame reserved days ahead and used later, or one set for a
-     * later day and started early. Its actual start then takes the schedule's place,
-     * or the calendar draws one bar from the stale schedule to the real end.
+     * A broadcast that went live on another day (in this timezone) than its
+     * scheduledStartTime was not run to that schedule: a frame reserved days ahead
+     * and used later, or one set for a later day and started early. Its actual start
+     * then takes the schedule's place, or the calendar draws one bar from the stale
+     * schedule to the real end.
      */
-    public const STALE_SCHEDULE_HOURS = 12;
+    public const CALENDAR_TIMEZONE = 'Asia/Tokyo';
 
     /**
      * @param  ?Carbon  $windowStart  ended videos older than this are skipped (null: keep everything)
@@ -37,7 +38,8 @@ final class StreamUpserter
             $type = 'stream';
             $scheduledAt = $detail['scheduled_at'];
             if ($detail['actual_start_at'] !== null
-                && abs(Carbon::parse($detail['actual_start_at'])->diffInSeconds(Carbon::parse($scheduledAt), false)) > self::STALE_SCHEDULE_HOURS * 3600) {
+                && Carbon::parse($detail['actual_start_at'])->setTimezone(self::CALENDAR_TIMEZONE)->toDateString()
+                    !== Carbon::parse($scheduledAt)->setTimezone(self::CALENDAR_TIMEZONE)->toDateString()) {
                 $scheduledAt = $detail['actual_start_at'];
             }
         } else {
