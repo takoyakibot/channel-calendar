@@ -104,9 +104,13 @@
         .hint-stack { display: grid; }
         .hint-stack > * { grid-area: 1 / 1; }
         .hint-stack > .is-off { visibility: hidden; }
-        .post-box { height: 10rem; display: flex; flex-direction: column; gap: 0.25rem; }
+        .post-box { height: 14rem; display: flex; flex-direction: column; gap: 0.25rem; }
         .post-box .tweet-preview-author { margin-bottom: 0; }
-        .post-box .tweet-preview-text { flex: 1; min-height: 0; max-height: none; }
+        .post-body { flex: 1; min-height: 0; display: flex; gap: 0.5rem; }
+        .post-box .tweet-preview-text { flex: 1; min-width: 0; max-height: none; }
+        .post-photos { flex: none; width: 6rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.25rem; }
+        .post-photos:empty { display: none; }
+        .post-photos img { display: block; width: 100%; border-radius: 0.25rem; }
         #schedule-modal input:disabled { opacity: 0.45; }
         #schedule-modal .modal-actions { align-items: flex-start; }
         #schedule-modal .modal-actions .modal-error { flex: 1; min-width: 0; margin: 0; align-self: center; }
@@ -649,7 +653,10 @@
                 <div id="modal-tweet-preview" class="tweet-preview post-box">
                     <div class="modal-hint-text" id="modal-preview-status">X の投稿 URL を入れると、ここに本文が出ます。</div>
                     <div class="tweet-preview-author" id="modal-tweet-author"></div>
-                    <div class="tweet-preview-text" id="modal-tweet-text"></div>
+                    <div class="post-body">
+                        <div class="tweet-preview-text" id="modal-tweet-text"></div>
+                        <div class="post-photos" id="modal-tweet-photos"></div>
+                    </div>
                     <div class="tweet-preview-note">必要な部分を選択してコピーし、タイトルに貼り付けてください。</div>
                 </div>
             </div>
@@ -2000,7 +2007,7 @@
             });
 
             // Paste a post URL → pick the channel whose X account posted it, then pull
-            // the text via oEmbed and offer it as the title.
+            // the post itself so its text can be copied into the title.
             var TWEET_URL = /^https?:\/\/(?:www\.|mobile\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]{1,15})\/status\/\d+/i;
             var previewStatus = document.getElementById('modal-preview-status');
             function selectChannelByXHandle(handle) {
@@ -2017,6 +2024,29 @@
             function hideTweetPreview() {
                 document.getElementById('modal-tweet-text').textContent = '';
                 document.getElementById('modal-tweet-author').textContent = '';
+                document.getElementById('modal-tweet-photos').replaceChildren();
+            }
+            // Schedules are often announced as a picture: thumbnails that open full size.
+            function showTweetPhotos(photos) {
+                var box = document.getElementById('modal-tweet-photos');
+                box.replaceChildren.apply(
+                    box,
+                    photos.map(function (photo, i) {
+                        var link = document.createElement('a');
+                        link.href = photo.url;
+                        link.target = '_blank';
+                        link.rel = 'noopener noreferrer';
+                        var img = document.createElement('img');
+                        img.referrerPolicy = 'no-referrer';
+                        img.alt = '投稿の画像 ' + (i + 1) + '（クリックで拡大）';
+                        img.src = photo.thumb;
+                        link.appendChild(img);
+                        return link;
+                    })
+                );
+            }
+            function postedAtLabel(iso) {
+                return iso ? '・' + new Date(iso).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 投稿' : '';
             }
             document.getElementById('modal-source-url').addEventListener('change', function () {
                 var url = this.value.trim();
@@ -2035,8 +2065,9 @@
                             : '投稿者 @' + (r.data.author_handle || match[1]) + ' に一致するチャンネルがないため、チャンネルは手動で選んでください。';
                         // Show the whole post; the first line is usually a greeting, so leave
                         // picking the title to the person registering.
-                        document.getElementById('modal-tweet-author').textContent = (r.data.author_name || '') + (r.data.author_handle ? ' @' + r.data.author_handle : '');
+                        document.getElementById('modal-tweet-author').textContent = (r.data.author_name || '') + (r.data.author_handle ? ' @' + r.data.author_handle : '') + postedAtLabel(r.data.posted_at);
                         document.getElementById('modal-tweet-text').textContent = r.data.text || '';
+                        showTweetPhotos(r.data.photos || []);
                     })
                     .catch(function () { previewStatus.textContent = '投稿を取得できませんでした。'; hideTweetPreview(); });
             });
