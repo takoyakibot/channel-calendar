@@ -27,7 +27,11 @@ final class StreamUpserter
                 return null;
             }
             $type = 'stream';
-            $scheduledAt = $detail['scheduled_at'];
+            // Once it has gone live, the real start replaces the schedule: a frame
+            // reserved days ahead and used later would otherwise stretch one bar from
+            // the stale schedule to the real end, and a late start would sit at a time
+            // nobody was live.
+            $scheduledAt = $detail['actual_start_at'] ?? $detail['scheduled_at'];
         } else {
             $scheduledAt = $detail['published_at'] ?? null;
             if ($scheduledAt === null) {
