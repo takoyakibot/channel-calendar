@@ -17,6 +17,8 @@ class StreamController extends Controller
             'start' => 'required|date',
             'end' => 'required|date',
             'group' => 'nullable|string|max:255',
+            // Optional narrowing to these channel ids; never widens past the group.
+            'channels' => 'nullable|string|max:2000',
         ]);
 
         $groupIds = null;
@@ -50,6 +52,10 @@ class StreamController extends Controller
                     $q->whereHas('groups', fn ($g) => $g->whereIn('groups.id', $groupIds));
                 }
             })
+            ->when($request->filled('channels'), fn ($q) => $q->whereIn(
+                'channel_id',
+                array_map('intval', array_filter(explode(',', $request->channels), 'is_numeric')),
+            ))
             ->whereBetween('scheduled_at', [$start, $end])
             ->orderBy('scheduled_at')
             ->get();

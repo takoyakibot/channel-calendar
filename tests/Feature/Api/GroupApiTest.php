@@ -37,6 +37,19 @@ class GroupApiTest extends TestCase
         $response->assertJsonFragment(['channel_id' => $this->inGroup->id]);
     }
 
+    public function test_streams_endpoint_narrows_to_channels_but_never_past_the_group(): void
+    {
+        $range = '/api/streams?start=2026-09-01&end=2026-09-30';
+
+        $this->getJson("{$range}&channels={$this->outOfGroup->id}")
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonFragment(['channel_id' => $this->outOfGroup->id]);
+        $this->getJson("{$range}&group=aaaa&channels={$this->outOfGroup->id}")
+            ->assertOk()
+            ->assertJsonCount(0);
+    }
+
     public function test_streams_endpoint_without_group_returns_all(): void
     {
         $response = $this->getJson('/api/streams?start=2026-09-01&end=2026-09-30');

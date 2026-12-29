@@ -7,6 +7,7 @@ import { toShareItems, mosaicItems } from './items.js';
 import { drawMosaic, loadImages } from './draw.js';
 import { drawMonthImage } from './month.js';
 import { monthStats, STAT_TILES } from './stats.js';
+import { yearRange, yearStats, drawYear } from './year.js';
 import { PRESETS, presetRange, presetFor, rangeFromInputs, periodLabel, periodFilename, toInputValue } from './period.js';
 
 export function monthLabel(date) {
@@ -88,7 +89,9 @@ const state = {
     period: null, // {start, end} of D; starts as the month on screen
     layout: 0, // which of D's candidate layouts is shown (0 = the tidiest)
     periodLoad: 0, // bumps on every period change, so a slow answer for an old period is dropped
+    year: { channelId: null, year: 0, stats: null, avatar: null, load: 0 }, // Y: one person's year (stats null while loading)
     heading: '',
+    shareUrl: '',
     filename: '',
     canvas: null,
     blob: null, // the PNG of canvas, encoded as soon as it is shown
@@ -125,8 +128,12 @@ function renderPreview() {
         b.setAttribute('aria-selected', String(b.dataset.pattern === state.pattern));
     });
     const isD = state.pattern === 'd';
+    const isY = state.pattern === 'y';
+    $('si-year').hidden = !isY;
     $('si-steps').hidden = !isD;
     $('si-period').hidden = !isD;
+    if (isY) { renderYear(); return; }
+    state.shareUrl = window.ccShare.stateUrl();
     const label = isD ? periodLabel(state.period) : state.monthLabel;
     state.heading = shareText(window.ccShare.title(), label);
     state.filename = isD ? periodFilename(state.period) : periodFilename({ start: state.monthStart, end: state.monthEnd });
@@ -178,6 +185,70 @@ function renderPreview() {
     setNote(parts.join(' ／ '));
 }
 
+/** Y: the card of the chosen person, or what is being waited for. */
+function renderYear() {
+    const preview = $('si-preview');
+    const { channelId, year, stats, avatar } = state.year;
+    const channel = window.ccShare.channels().find((c) => c.id === channelId);
+    const name = channel ? channel.name : '';
+    state.heading = `${name} ${year}年の配信まとめ`;
+    state.filename = `channel-calendar-${year}-year.png`;
+    state.shareUrl = channel ? window.ccShare.channelUrl(channelId) : window.ccShare.stateUrl();
+    $('si-heading').textContent = `📷 ${year}年の配信まとめを共有`;
+    state.canvas = null;
+    state.blob = null;
+    $('si-submit').disabled = true;
+    setNote('');
+    const message = !channel ? '表示中のチャンネルがありません'
+        : !stats ? '配信を読み込み中…'
+            : !stats.streams ? 'この年の終了した配信はありません' : null;
+    preview.classList.toggle('is-empty', Boolean(message));
+    if (message) { preview.textContent = message; return; }
+    const canvas = document.createElement('canvas');
+    drawYear(canvas, stats, { name, color: channel.color, avatar, year });
+    showCanvas(canvas);
+}
+
+/** Fetch the chosen person's year; a slow answer for an earlier choice is dropped. */
+function loadYear() {
+    const y = state.year;
+    const load = ++y.load;
+    y.stats = null;
+    y.avatar = null;
+    renderPreview();
+    const channel = window.ccShare.channels().find((c) => c.id === y.channelId);
+    if (!channel) return;
+    const { start, end } = yearRange(y.year);
+    const icon = channel.thumbnail_url;
+    Promise.all([
+        window.ccShare.fetchChannelStreams(channel.id, start, end),
+        loadImages([icon]),
+    ]).then(([events, images]) => {
+        if (load !== y.load) return;
+        y.stats = yearStats(toShareItems(events, start, end));
+        y.avatar = images.get(icon) || null;
+        if (state.pattern === 'y') renderPreview();
+    }).catch(() => {
+        if (load !== y.load || state.pattern !== 'y') return;
+        $('si-preview').textContent = '配信を読み込めませんでした。時間をおいてもう一度お試しください。';
+    });
+}
+
+/** Opening the tab: offer the people on screen, keeping the last choice when it is still there. */
+function openYear() {
+    const y = state.year;
+    const channels = window.ccShare.channels();
+    if (!channels.some((c) => c.id === y.channelId)) y.channelId = channels.length ? channels[0].id : null;
+    // The year on screen first of all, so 2026 can still be made in January 2027.
+    if (!y.year) y.year = state.monthStart.getFullYear();
+    const newest = Math.max(new Date().getFullYear(), y.year);
+    const oldest = Math.min(newest - 4, y.year);
+    $('si-year-channel').replaceChildren(...channels.map((c) => new Option(c.name, c.id, false, c.id === y.channelId)));
+    $('si-year-year').replaceChildren(...Array.from({ length: newest - oldest + 1 }, (_, i) => newest - i)
+        .map((n) => new Option(`${n}年`, n, false, n === y.year)));
+    loadYear();
+}
+
 /** Fill the preset menu and date inputs for the current period. */
 function showPeriod() {
     $('si-preset').value = presetFor(state.period);
@@ -202,7 +273,7 @@ function setPeriod(range) {
         return loadImages(state.mosaic.flatMap((i) => [i.thumb, i.avatar])).then((images) => {
             if (load !== state.periodLoad) return;
             state.mosaicImages = images;
-            renderPreview();
+            if (state.pattern !== 'y') renderPreview();
         });
     }).catch(() => {
         if (load !== state.periodLoad) return;
@@ -232,7 +303,7 @@ async function submit() {
     btn.disabled = true;
     try {
         // No await before this call: share() has to start inside the tap (see showCanvas).
-        const result = await shareOrDownload(state.blob, state.filename, state.heading, window.ccShare.stateUrl());
+        const result = await shareOrDownload(state.blob, state.filename, state.heading, state.shareUrl);
         if (result !== 'cancelled') close();
     } catch (e) {
         setNote('画像を作れませんでした。時間をおいてもう一度お試しください。');
@@ -248,7 +319,8 @@ function wire() {
     wired = true;
     document.querySelectorAll('#si-tabs [data-pattern]').forEach((b) => b.addEventListener('click', () => {
         state.pattern = b.dataset.pattern;
-        renderPreview();
+        if (state.pattern === 'y') openYear();
+        else renderPreview();
     }));
     document.querySelectorAll('#si-steps [data-step]').forEach((b) => b.addEventListener('click', () => {
         const key = b.dataset.step;
@@ -260,6 +332,14 @@ function wire() {
     $('si-layout').addEventListener('click', () => {
         state.layout++;
         renderPreview();
+    });
+    $('si-year-channel').addEventListener('change', (e) => {
+        state.year.channelId = Number(e.target.value);
+        loadYear();
+    });
+    $('si-year-year').addEventListener('change', (e) => {
+        state.year.year = Number(e.target.value);
+        loadYear();
     });
     const preset = $('si-preset');
     preset.replaceChildren(...PRESETS.map((p) => new Option(p.label, p.key)));
@@ -296,13 +376,19 @@ export function open() {
     $('si-game-max').textContent = String(state.limits.game);
     $('si-cat-max').textContent = String(state.limits.cat);
     $('share-image-modal').hidden = false;
-    renderPreview();
+    state.year.year = 0; // follow the month on screen again
+    if (state.pattern === 'y') openYear();
+    else renderPreview();
 
     const items = state.items;
     // Every picture any tab needs: the thumbnails (Twitch too, for the calendar) and the channel icons.
     loadImages(items.flatMap((i) => [i.thumb, i.avatar])).then((images) => {
         if (state.items !== items) return; // reopened for another month meanwhile
         state.images = images;
+        if (state.pattern === 'y') {
+            if (sameRange(state.period, { start: state.monthStart, end: state.monthEnd })) state.mosaicImages = images;
+            return; // Y does not use these; leave its picture alone
+        }
         if (state.mosaicImages === null && sameRange(state.period, { start: state.monthStart, end: state.monthEnd })) state.mosaicImages = images;
         renderPreview();
     });

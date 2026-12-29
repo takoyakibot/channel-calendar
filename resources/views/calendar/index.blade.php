@@ -292,6 +292,7 @@
         .si-tabs { display: flex; gap: 0.375rem; margin-bottom: 0.75rem; }
         .si-tabs button { flex: 1; padding: 0.4rem 0.5rem; font-size: 0.8125rem; border: 1px solid var(--cc-border-light); border-radius: 0.375rem; background: var(--cc-surface); color: var(--cc-text-secondary); cursor: pointer; }
         .si-tabs button.is-active { border-color: var(--cc-active-bg); background: var(--cc-active-bg); color: var(--cc-active-text); font-weight: 700; }
+        @media (max-width: 640px) { .si-tabs { display: grid; grid-template-columns: 1fr 1fr; } }
         .si-preview { display: flex; align-items: center; justify-content: center; min-height: 10rem; border: 1px solid var(--cc-border); border-radius: 0.375rem; background: var(--cc-surface-alt); color: var(--cc-text-tertiary); font-size: 0.875rem; overflow: hidden; }
         /* Tall pictures (A/B) shrink to fit so the buttons stay on screen. */
         .si-preview canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: 55vh; }
@@ -302,6 +303,8 @@
         .si-steps .si-layout-btn { width: auto; padding: 0 0.75rem; }
         .si-steps > span[hidden] { display: none; }
         .si-period { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; margin-bottom: 0.75rem; font-size: 0.8125rem; color: var(--cc-text-secondary); }
+        .si-period[hidden] { display: none; }
+        .si-period select { max-width: 16rem; }
         .si-period select, .si-period input { padding: 0.25rem 0.4rem; font-size: 0.8125rem; border: 1px solid var(--cc-border-light); border-radius: 0.375rem; background: var(--cc-input-bg); color: var(--cc-text); }
         .si-period .si-period-error { flex-basis: 100%; margin: 0; font-size: 0.75rem; color: #dc2626; }
         .si-note { margin: 0.5rem 0 0; font-size: 0.75rem; color: var(--cc-text-tertiary); min-height: 1em; }
@@ -763,6 +766,7 @@
                 <button type="button" role="tab" data-pattern="a">カレンダー</button>
                 <button type="button" role="tab" data-pattern="b">まとめ＋カレンダー</button>
                 <button type="button" role="tab" data-pattern="d">ジャンル別</button>
+                <button type="button" role="tab" data-pattern="y">年間まとめ</button>
             </div>
             <div id="si-period" class="si-period" hidden>
                 <label for="si-preset">期間</label>
@@ -771,6 +775,11 @@
                 <span>〜</span>
                 <input type="date" id="si-to" aria-label="終了日">
                 <p id="si-period-error" class="si-period-error" role="alert" hidden></p>
+            </div>
+            <div id="si-year" class="si-period" hidden>
+                <label for="si-year-channel">だれの</label>
+                <select id="si-year-channel"></select>
+                <select id="si-year-year" aria-label="年"></select>
             </div>
             <div id="si-preview" class="si-preview"></div>
             <div id="si-steps" class="si-steps">
@@ -1740,6 +1749,16 @@
                 return GROUP_NAME || '';
             },
             stateUrl: function () { return stateUrl(); },
+            // The people the filters leave on screen, for the one-person year card.
+            channels: function () {
+                return channelList.filter(function (c) { return !hiddenChannels[c.id] && isVisibleBySubgroup(c.id); });
+            },
+            channelUrl: function (id) {
+                return window.location.origin + window.location.pathname + '?view=month&ch=' + id;
+            },
+            fetchChannelStreams: function (id, start, end) {
+                return fetchList('/api/streams', { start: start.toISOString(), end: end.toISOString(), channels: id });
+            },
             // Any other period (the genre mosaic): same APIs and channel filters as the month grid.
             fetchEvents: function (start, end) {
                 var p = { start: start.toISOString(), end: end.toISOString() };
