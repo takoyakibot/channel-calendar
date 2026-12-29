@@ -86,3 +86,32 @@ test('a group name too long even for its own line is cut, the month is not', () 
     assert.ok([...r.lines[0]].length * 32 <= 1316);
     assert.equal(r.lines[1], '2026年10月の配信');
 });
+
+import { drawMosaic } from '../../resources/js/share-image/draw.js';
+
+test("a genre's colour fills its whole block, leaving only a hairline between genres", () => {
+    const fills = [];
+    let path = null;
+    let style = '';
+    const ctx = {
+        save() {}, restore() {}, clip() {}, closePath() {}, fillRect() {}, fillText() {}, drawImage() {},
+        beginPath() { path = []; },
+        moveTo() {},
+        arcTo(x1, y1, x2, y2) { path.push([x1, y1], [x2, y2]); },
+        fill() {
+            const xs = path.map((p) => p[0]);
+            const ys = path.map((p) => p[1]);
+            fills.push({ style, l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) });
+        },
+        measureText: (s) => ({ width: s.length * 10 }),
+        set fillStyle(v) { style = v; },
+    };
+    const items = ['A', 'B'].flatMap((name) => Array.from({ length: 4 }, () => (
+        { kind: 'video', thumb: '', tags: [{ kind: 'game', name }] })));
+    drawMosaic({ getContext: () => ctx }, items, { title: '', gameMax: 0, categoryMax: 0, images: new Map() });
+
+    // The first fill in each palette colour is the block; the legend chip comes later.
+    const [a, b] = GENRE_PALETTE.slice(0, 2).map((c) => fills.find((f) => f.style === c));
+    const between = Math.max(b.l - a.r, a.l - b.r, b.t - a.b, a.t - b.b);
+    assert.ok(between > 0 && between <= 3, `gap between genres is ${between}px`);
+});

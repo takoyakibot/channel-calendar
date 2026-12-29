@@ -18,9 +18,11 @@ const W = 1600;
 const H = 900;
 const LEGEND_H = 80;
 const PAD = 24;
-/** Mosaic spacing, as a share of the tile width: background between genres, gap between tiles. */
+/** Mosaic spacing, as a share of the tile width: genre colour around a block's tiles, gap between tiles. */
 const GUTTER = 0.07;
 const TILE_GAP = 0.02;
+/** Thin background line between two genres' colours, in pixels. */
+const SEAM = 2;
 
 /** The last packing, so stepping through the candidate layouts does not pack again. */
 let lastBoard = { key: '', board: null };
@@ -204,7 +206,7 @@ export function drawMosaic(canvas, items, { title, gameMax, categoryMax, images,
         const { tileW, tileH } = board;
         const ox = area.x + (area.w - board.cols * tileW) / 2;
         const oy = area.y + (area.h - board.rows * tileH) / 2;
-        // Background shows between genres; inside a genre the tiles sit close together.
+        // The genre's colour fills its whole block, so it shows as a band around tiles that sit close together.
         const gutter = tileW * GUTTER;
         const gap = Math.max(1.5, tileW * TILE_GAP);
         const pad = gap;
@@ -221,7 +223,8 @@ export function drawMosaic(canvas, items, { title, gameMax, categoryMax, images,
             const fh = p.r * ih + (p.r - 1) * gap + pad * 2;
             const bx = ox + p.x * tileW + (p.c * tileW - fw) / 2;
             const by = oy + p.y * tileH + (p.r * tileH - fh) / 2;
-            roundRect(ctx, bx, by, fw, fh, 4);
+            roundRect(ctx, ox + p.x * tileW + SEAM / 2, oy + p.y * tileH + SEAM / 2,
+                p.c * tileW - SEAM, p.r * tileH - SEAM, 4);
             ctx.fillStyle = colors[p.index];
             ctx.fill();
 
