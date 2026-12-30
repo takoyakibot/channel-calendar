@@ -156,6 +156,7 @@
         .subgroup-toggles button.is-active { background: var(--cc-active-bg); color: var(--cc-active-text); border-color: var(--cc-active-bg); }
         .subgroup-hint { align-self: center; font-size: 0.75rem; color: var(--cc-text-tertiary); margin-left: 0.25rem; }
         .shared-note { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 0.375rem; background: var(--cc-surface-alt); border: 1px solid var(--cc-border); font-size: 0.8125rem; color: var(--cc-text-secondary); }
+        .shared-note button { margin-left: 0.5rem; padding: 0.125rem 0.625rem; border: 1px solid var(--cc-border-light); border-radius: 0.375rem; background: var(--cc-surface); color: var(--cc-text); font: inherit; font-weight: 700; cursor: pointer; }
         .shared-note a { margin-left: 0.5rem; color: inherit; font-weight: 700; }
 
         .card .delete-btn { display: none; position: absolute; top: 0.25rem; right: 0.25rem; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: none; background: #ef4444; color: #fff; font-size: 0.625rem; cursor: pointer; line-height: 1; padding: 0; }
@@ -591,6 +592,8 @@
             </div>
             <button type="button" class="video-btn" id="thumb-toggle" aria-pressed="false" title="予定にサムネイルを表示（週ボードではタイトルが短くなります）">🖼 サムネ</button>
         </div>
+        {{-- The channel filter is remembered across pages, so a small group can end up with nothing left to show. --}}
+        <p id="all-hidden-note" class="shared-note" role="status" hidden>チャンネルがすべて非表示に設定されているため、予定が表示されていません。<button type="button" id="all-hidden-show">すべて表示</button></p>
         <section id="board-view">
             <div class="board-toolbar">
                 <div class="nav">
@@ -1442,7 +1445,20 @@
             highlightEventId = null;
         }
 
+        // Channels of this page that the sub-group buttons let through, ticked in the filter or not.
+        function channelsInScope() {
+            return channelList.filter(function (c) { return isVisibleBySubgroup(c.id); });
+        }
+        var allHiddenNote = document.getElementById('all-hidden-note');
+        function syncAllHiddenNote() {
+            var scope = channelsInScope();
+            allHiddenNote.hidden = !scope.length || scope.some(function (c) { return !hiddenChannels[c.id]; });
+        }
+        document.getElementById('all-hidden-show').addEventListener('click', function () { setChannelsShown(channelsInScope(), true); });
+
+        // Runs after every filter change and load, in the month view too.
         function renderBoard() {
+            syncAllHiddenNote();
             boardEl.textContent = '';
             var todayKey = dateKey(new Date());
             var byDay = {};
@@ -1845,6 +1861,19 @@
             } catch (e) {}
         }
         loadHiddenChannels();
+        function setChannelsShown(channels, shown) {
+            channels.forEach(function (c) {
+                if (shown) { delete hiddenChannels[c.id]; } else { hiddenChannels[c.id] = true; }
+            });
+            filterEl.querySelectorAll('label[data-channel-id]').forEach(function (label) {
+                label.querySelector('input[type=checkbox]').checked = !hiddenChannels[label.dataset.channelId];
+            });
+            saveHiddenChannels();
+            syncPrefsToServer();
+            renderBoard();
+            loadTrends();
+            if (calendar) { calendar.refetchEvents(); }
+        }
 
         fetchList('/api/channels', {})
             .then(function (channels) {
@@ -1873,15 +1902,7 @@
                     b.type = 'button';
                     b.textContent = pair[1];
                     b.addEventListener('click', function () {
-                        channels.forEach(function (c) {
-                            if (pair[0] === 'all') { delete hiddenChannels[c.id]; } else { hiddenChannels[c.id] = true; }
-                        });
-                        filterEl.querySelectorAll('input[type=checkbox]').forEach(function (cb) { cb.checked = pair[0] === 'all'; });
-                        saveHiddenChannels();
-                        syncPrefsToServer();
-                        renderBoard();
-                        loadTrends();
-                        if (calendar) { calendar.refetchEvents(); }
+                        setChannelsShown(channels, pair[0] === 'all');
                     });
                     bulk.appendChild(b);
                 });
