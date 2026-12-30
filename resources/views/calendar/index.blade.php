@@ -1771,6 +1771,16 @@
                 return GROUP_NAME || '';
             },
             stateUrl: function () { return stateUrl(); },
+            // Gives the picture its own URL whose card on X is that picture; null when that is not possible.
+            uploadCard: !IS_LOGGED_IN ? null : function (jpeg, title, url) {
+                var body = new FormData();
+                body.append('image', jpeg, 'share.jpg');
+                body.append('title', title.slice(0, 200));
+                body.append('url', url);
+                return csrfFetch('/api/share-images', { method: 'POST', headers: { Accept: 'application/json' }, body: body })
+                    .then(function (res) { return res.ok ? res.json() : null; })
+                    .then(function (d) { return d && d.url; });
+            },
             // Any other period (the genre mosaic and ranking): same APIs and channel filters as the month grid.
             fetchEvents: function (start, end) {
                 var p = { start: start.toISOString(), end: end.toISOString() };

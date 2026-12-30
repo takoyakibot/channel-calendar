@@ -76,3 +76,27 @@ test('shareText', () => {
 test('monthLabel', () => {
     assert.equal(monthLabel(new Date(2026, 9, 1)), '2026年10月');
 });
+
+test('signed in on a computer, X opens with the URL whose card is the picture', async () => {
+    const order = [];
+    const went = [];
+    const nav = { clipboard: { write: async () => { order.push('copy'); } } };
+    const deps = {
+        navigator: nav, mobile: false, ClipboardItem: FakeClipboardItem, open: fail, download: fail,
+        openLater: () => { order.push('tab'); return (u) => { order.push('go'); went.push(u); }; },
+        card: async () => { await new Promise((r) => setTimeout(r, 10)); order.push('uploaded'); return 'https://c/s/abc'; },
+    };
+    assert.equal(await shareOrDownload(blob, 'f.png', 't', 'https://c/g', deps), 'copied');
+    assert.deepEqual(order, ['copy', 'tab', 'uploaded', 'go']);
+    assert.equal(new URL(went[0]).searchParams.get('url'), 'https://c/s/abc');
+});
+
+test('when the upload fails X still opens, with the calendar URL', async () => {
+    const went = [];
+    const deps = {
+        navigator: { clipboard: { write: async () => {} } }, mobile: false, ClipboardItem: FakeClipboardItem, open: fail, download: fail,
+        openLater: () => (u) => went.push(u), card: async () => { throw new Error('offline'); },
+    };
+    assert.equal(await shareOrDownload(blob, 'f.png', 't', 'https://c/g', deps), 'copied');
+    assert.equal(new URL(went[0]).searchParams.get('url'), 'https://c/g');
+});

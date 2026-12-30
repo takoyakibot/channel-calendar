@@ -4,7 +4,7 @@
  * nothing here touches the DOM until open() is called.
  */
 import { toShareItems, mosaicItems } from './items.js';
-import { drawMosaic, loadImages } from './draw.js';
+import { BG_COLOR, drawMosaic, loadImages } from './draw.js';
 import { drawMonthImage } from './month.js';
 import { monthStats, STAT_TILES } from './stats.js';
 import { genreRanking, drawRanking } from './ranking.js';
@@ -30,6 +30,12 @@ function defaultDeps() {
         mobile: isMobile(),
         ClipboardItem: globalThis.ClipboardItem,
         open: (url) => window.open(url, '_blank', 'noopener,noreferrer'),
+        openLater: () => {
+            const tab = window.open('', '_blank');
+            if (!tab) return (url) => { window.location.href = url; };
+            tab.opener = null;
+            return (url) => { tab.location.href = url; };
+        },
         download: (blob, filename) => {
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
@@ -42,16 +48,51 @@ function defaultDeps() {
     };
 }
 
+const CARD_TIMEOUT_MS = 10000;
+
+/** The promise's value, or null when it fails or takes too long. */
+function within(promise, ms) {
+    return Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms, null))]).catch(() => null);
+}
+
+/** The picture fitted whole into X's 1.91:1 card (X crops anything else), as a JPEG. */
+function cardJpeg(source) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1600;
+    canvas.height = 838;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = BG_COLOR;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const scale = Math.min(canvas.width / source.width, canvas.height / source.height);
+    const w = source.width * scale;
+    const h = source.height * scale;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    return new Promise((resolve, reject) => {
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('no JPEG'))), 'image/jpeg', 0.9);
+    });
+}
+
 /**
  * Phones: the share sheet with the picture attached (the X app is in it).
  * Computers: the OS share sheet has no X and its "Copy" pastes the picture twice into x.com,
  * so the PNG goes to the clipboard once and X's compose page opens, ready for ⌘V.
  * If neither works: save the PNG and open X's compose page to attach it by hand.
+ *
+ * X's compose link takes text and a URL, never a picture. deps.card (computers, signed in) gives the
+ * picture a URL of its own whose card is the picture, so the post shows it without pasting anything.
  * @returns {Promise<'shared'|'cancelled'|'copied'|'downloaded'>}
  */
 export async function shareOrDownload(blob, filename, text, url, deps = defaultDeps()) {
     const nav = deps.navigator || {};
-    const intent = `https://x.com/intent/tweet?${new URLSearchParams({ text, url })}`;
+    const intentFor = (link) => `https://x.com/intent/tweet?${new URLSearchParams({ text, url: link })}`;
+    const card = !deps.mobile && deps.card ? within(deps.card(), CARD_TIMEOUT_MS) : null;
+    const openX = async () => {
+        if (!card) { deps.open(intentFor(url)); return; }
+        // The tab opens before the upload is done, or the popup blocker stops it.
+        const go = deps.openLater();
+        go(intentFor((await card) || url));
+    };
     if (deps.mobile) {
         const file = new File([blob], filename, { type: 'image/png' });
         if (nav.canShare && nav.share && nav.canShare({ files: [file] })) {
@@ -66,14 +107,14 @@ export async function shareOrDownload(blob, filename, text, url, deps = defaultD
         try {
             // Before opening X: Chrome only writes the clipboard while this tab has focus.
             await nav.clipboard.write([new deps.ClipboardItem({ 'image/png': blob })]);
-            deps.open(intent);
+            await openX();
             return 'copied';
         } catch (e) {
             // fall through to saving the file
         }
     }
     deps.download(blob, filename);
-    deps.open(intent);
+    await openX();
     return 'downloaded';
 }
 
@@ -291,7 +332,12 @@ async function submit() {
     btn.disabled = true;
     try {
         // No await before this call: share() has to start inside the tap (see showCanvas).
-        const result = await shareOrDownload(state.blob, state.filename, state.heading, window.ccShare.stateUrl());
+        const { canvas, heading } = state;
+        const url = window.ccShare.stateUrl();
+        const upload = window.ccShare.uploadCard;
+        const deps = defaultDeps();
+        if (upload) deps.card = () => cardJpeg(canvas).then((jpeg) => upload(jpeg, heading, url));
+        const result = await shareOrDownload(state.blob, state.filename, heading, url, deps);
         if (result !== 'cancelled') close();
     } catch (e) {
         setNote('画像を作れませんでした。時間をおいてもう一度お試しください。');

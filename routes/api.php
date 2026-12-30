@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\TermController;
 use App\Http\Controllers\Api\TrendController;
 use App\Http\Controllers\Api\TweetPreviewController;
 use App\Http\Controllers\Api\VideoPostController;
+use App\Http\Controllers\ShareImageController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -64,6 +65,8 @@ Route::middleware('web', 'auth', 'throttle:api')->group(function () {
     Route::put('/anthropic-key', [AnthropicKeyController::class, 'update'])->middleware('throttle:10,1');
     Route::delete('/anthropic-key', [AnthropicKeyController::class, 'destroy']);
     Route::delete('/manual-schedules/{manualSchedule}', [ManualScheduleController::class, 'destroy']);
+    // Files anyone can open afterwards, so uploading them takes an account.
+    Route::post('/share-images', [ShareImageController::class, 'store'])->middleware('throttle:10,1');
     Route::get('/preferences', [PreferenceController::class, 'show']);
     Route::put('/preferences', [PreferenceController::class, 'update']);
     Route::get('/tweet-preview', [TweetPreviewController::class, 'show'])->middleware('throttle:30,1');
