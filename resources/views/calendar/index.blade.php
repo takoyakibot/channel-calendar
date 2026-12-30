@@ -293,8 +293,8 @@
         .key-status { font-size: 0.875rem; color: var(--cc-text); margin: 0.75rem 0; }
         /* Month share image (#83): pattern tabs, a preview of the real PNG, and the fold steppers for D. */
         .modal.share-image { max-width: 44rem; }
-        .si-tabs { display: flex; gap: 0.375rem; margin-bottom: 0.75rem; }
-        .si-tabs button { flex: 1; padding: 0.4rem 0.5rem; font-size: 0.8125rem; border: 1px solid var(--cc-border-light); border-radius: 0.375rem; background: var(--cc-surface); color: var(--cc-text-secondary); cursor: pointer; }
+        .si-tabs { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-bottom: 0.75rem; }
+        .si-tabs button { flex: 1 0 auto; padding: 0.4rem 0.5rem; font-size: 0.8125rem; border: 1px solid var(--cc-border-light); border-radius: 0.375rem; background: var(--cc-surface); color: var(--cc-text-secondary); cursor: pointer; }
         .si-tabs button.is-active { border-color: var(--cc-active-bg); background: var(--cc-active-bg); color: var(--cc-active-text); font-weight: 700; }
         .si-preview { display: flex; align-items: center; justify-content: center; min-height: 10rem; border: 1px solid var(--cc-border); border-radius: 0.375rem; background: var(--cc-surface-alt); color: var(--cc-text-tertiary); font-size: 0.875rem; overflow: hidden; }
         /* Tall pictures (A/B) shrink to fit so the buttons stay on screen. */
@@ -780,6 +780,7 @@
                 <button type="button" role="tab" data-pattern="a">カレンダー</button>
                 <button type="button" role="tab" data-pattern="b">まとめ＋カレンダー</button>
                 <button type="button" role="tab" data-pattern="d">ジャンル別</button>
+                <button type="button" role="tab" data-pattern="r">ランキング</button>
             </div>
             <div id="si-period" class="si-period" hidden>
                 <label for="si-preset">期間</label>
@@ -1770,7 +1771,7 @@
                 return GROUP_NAME || '';
             },
             stateUrl: function () { return stateUrl(); },
-            // Any other period (the genre mosaic): same APIs and channel filters as the month grid.
+            // Any other period (the genre mosaic and ranking): same APIs and channel filters as the month grid.
             fetchEvents: function (start, end) {
                 var p = { start: start.toISOString(), end: end.toISOString() };
                 return Promise.all([

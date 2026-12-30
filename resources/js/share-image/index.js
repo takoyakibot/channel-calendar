@@ -7,6 +7,7 @@ import { toShareItems, mosaicItems } from './items.js';
 import { drawMosaic, loadImages } from './draw.js';
 import { drawMonthImage } from './month.js';
 import { monthStats, STAT_TILES } from './stats.js';
+import { genreRanking, drawRanking } from './ranking.js';
 import { PRESETS, presetRange, presetFor, rangeFromInputs, periodLabel, periodFilename, toInputValue } from './period.js';
 
 export function monthLabel(date) {
@@ -86,6 +87,10 @@ const state = {
     monthStart: null,
     monthLabel: '',
     period: null, // {start, end} of D; starts as the month on screen
+    rankPeriod: null, // {start, end} of the ranking; starts as the year on screen
+    ranking: null, // genreRanking() over rankPeriod (null while loading)
+    rankLoad: 0, // like periodLoad
+    rankRequested: false, // whether this opening of the dialog has asked for the ranking yet
     layout: 0, // which of D's candidate layouts is shown (0 = the tidiest)
     periodLoad: 0, // bumps on every period change, so a slow answer for an old period is dropped
     heading: '',
@@ -117,6 +122,28 @@ function showCanvas(canvas) {
     }, 'image/png');
 }
 
+/** The ranking: only numbers, so no pictures to wait for. */
+function renderRanking() {
+    const preview = $('si-preview');
+    const label = periodLabel(state.rankPeriod);
+    state.heading = `${shareText(window.ccShare.title(), label)}ジャンルランキング`;
+    state.filename = periodFilename(state.rankPeriod).replace(/\.png$/, '-ranking.png');
+    $('si-heading').textContent = `📷 ${label}の配信ジャンルランキングを共有`;
+    state.canvas = null;
+    state.blob = null;
+    setNote('');
+    const empty = Boolean(state.ranking) && !state.ranking.byCount.length;
+    preview.classList.toggle('is-empty', empty);
+    if (!state.ranking || empty) {
+        preview.textContent = empty ? 'この期間にジャンルの分かる配信はありません' : '配信を読み込み中…';
+        $('si-submit').disabled = true;
+        return;
+    }
+    const canvas = document.createElement('canvas');
+    drawRanking(canvas, state.ranking, { title: state.heading });
+    showCanvas(canvas);
+}
+
 function renderPreview() {
     const preview = $('si-preview');
     const submit = $('si-submit');
@@ -126,7 +153,9 @@ function renderPreview() {
     });
     const isD = state.pattern === 'd';
     $('si-steps').hidden = !isD;
-    $('si-period').hidden = !isD;
+    const isRanking = state.pattern === 'r';
+    $('si-period').hidden = !isD && !isRanking;
+    if (isRanking) { renderRanking(); return; }
     const label = isD ? periodLabel(state.period) : state.monthLabel;
     state.heading = shareText(window.ccShare.title(), label);
     state.filename = isD ? periodFilename(state.period) : periodFilename({ start: state.monthStart, end: state.monthEnd });
@@ -178,16 +207,46 @@ function renderPreview() {
     setNote(parts.join(' ／ '));
 }
 
-/** Fill the preset menu and date inputs for the current period. */
+/** Fill the preset menu and date inputs for the period of the tab on show (D and the ranking keep their own). */
 function showPeriod() {
-    $('si-preset').value = presetFor(state.period);
-    $('si-from').value = toInputValue(state.period.start);
-    $('si-to').value = toInputValue(new Date(state.period.end.getFullYear(), state.period.end.getMonth(), state.period.end.getDate() - 1));
+    const { start, end } = state.pattern === 'r' ? state.rankPeriod : state.period;
+    $('si-preset').value = presetFor({ start, end });
+    $('si-from').value = toInputValue(start);
+    $('si-to').value = toInputValue(new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1));
     $('si-period-error').hidden = true;
 }
 
-/** Switch D to another period: fetch its events, then its pictures. */
+/** Switch the ranking to another period. Twitch counts here: no thumbnails are shown. */
+function setRankPeriod(range) {
+    state.rankPeriod = range;
+    state.ranking = null;
+    state.rankRequested = true;
+    const load = ++state.rankLoad;
+    showPeriod();
+    renderPreview();
+    window.ccShare.fetchEvents(range.start, range.end).then((events) => {
+        if (load !== state.rankLoad) return;
+        state.ranking = genreRanking(toShareItems(events, range.start, range.end));
+        if (state.pattern === 'r') renderPreview();
+    }).catch(() => {
+        if (load !== state.rankLoad) return;
+        state.ranking = genreRanking([]);
+        if (state.pattern !== 'r') return;
+        renderPreview();
+        $('si-preview').textContent = '配信を読み込めませんでした。時間をおいてもう一度お試しください。';
+    });
+}
+
+/** Show the chosen tab; the ranking's year is only fetched once its tab is opened. */
+function showPattern() {
+    showPeriod();
+    if (state.pattern === 'r' && !state.rankRequested) setRankPeriod(state.rankPeriod);
+    else renderPreview();
+}
+
+/** Switch the tab on show to another period; for D: fetch its events, then its pictures. */
 function setPeriod(range) {
+    if (state.pattern === 'r') { setRankPeriod(range); return; }
     state.period = range;
     state.layout = 0;
     showPeriod();
@@ -248,7 +307,7 @@ function wire() {
     wired = true;
     document.querySelectorAll('#si-tabs [data-pattern]').forEach((b) => b.addEventListener('click', () => {
         state.pattern = b.dataset.pattern;
-        renderPreview();
+        showPattern();
     }));
     document.querySelectorAll('#si-steps [data-step]').forEach((b) => b.addEventListener('click', () => {
         const key = b.dataset.step;
@@ -291,12 +350,15 @@ export function open() {
     state.monthStart = start;
     state.monthEnd = end;
     state.monthLabel = monthLabel(start);
-    showPeriod();
+    state.rankPeriod = { start: new Date(start.getFullYear(), 0, 1), end: new Date(start.getFullYear() + 1, 0, 1) };
+    state.ranking = null;
+    state.rankLoad++;
+    state.rankRequested = false;
     $('si-submit').textContent = isMobile() ? '画像を作って共有' : '画像をコピーして X を開く';
     $('si-game-max').textContent = String(state.limits.game);
     $('si-cat-max').textContent = String(state.limits.cat);
     $('share-image-modal').hidden = false;
-    renderPreview();
+    showPattern();
 
     const items = state.items;
     // Every picture any tab needs: the thumbnails (Twitch too, for the calendar) and the channel icons.

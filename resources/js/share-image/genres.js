@@ -6,7 +6,7 @@
 /** Tags about how a stream was run rather than what it was: used only when nothing else fits. */
 export const LOW_PRIORITY_CATEGORIES = ['メン限', 'コラボ', '参加型', '同時視聴'];
 
-const OTHER = 'その他';
+export const OTHER = 'その他';
 const SHORTS = 'ショート';
 const FOLDED_GAMES = 'その他ゲーム';
 const ALL_GAMES = 'ゲーム';
@@ -16,7 +16,8 @@ function cellsFor(name, count) {
     return name === SHORTS ? Math.ceil(count / 3) : count;
 }
 
-function genreOf(item) {
+/** The one genre an item counts under: its game, else its category. */
+export function genreOf(item) {
     if (item.kind === 'short') return { name: SHORTS, isGame: false };
     const tags = item.tags || [];
     const g = tags.find((t) => t.kind === 'game');
