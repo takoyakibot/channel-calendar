@@ -165,4 +165,19 @@ class GroupPageTest extends TestCase
             ->assertDontSee('og:image', false)
             ->assertSee('<meta name="twitter:card" content="summary">', false);
     }
+
+    public function test_google_calendar_button_appears_once_the_calendar_is_public(): void
+    {
+        $group = Group::factory()->create(['slug' => 'aaaa']);
+        $this->get('/aaaa')->assertDontSee('id="gcal-menu-btn"', false);
+
+        $calendar = \App\Models\GoogleCalendar::create(['group_id' => $group->id, 'calendar_id' => 'abc@group.calendar.google.com', 'summary' => 'x']);
+        $this->get('/aaaa')->assertDontSee('id="gcal-menu-btn"', false);
+
+        $calendar->update(['published_at' => now()]);
+        $this->get('/aaaa')
+            ->assertSee('id="gcal-menu-btn"', false)
+            ->assertSee('https://calendar.google.com/calendar/u/0?cid=' . rtrim(base64_encode('abc@group.calendar.google.com'), '='), false)
+            ->assertSee('通知');
+    }
 }

@@ -138,6 +138,9 @@
         .menu-item:disabled { opacity: 0.5; cursor: default; background: none; }
         .menu-item .menu-hint { font-size: 0.75rem; color: var(--cc-text-tertiary); }
         .menu-item.menu-sub { padding: 0.125rem 0.625rem 0.375rem 2.375rem; font-size: 0.75rem; color: var(--cc-text-secondary); }
+        .menu-note { width: 17rem; max-width: calc(100vw - 3rem); margin: 0; padding: 0.375rem 0.625rem; font-size: 0.75rem; line-height: 1.6; color: var(--cc-text-secondary); }
+        /* Too wide to hang off its own button on a phone: align it to the header instead. */
+        @media (max-width: 480px) { .page-head { position: relative; } .menu.menu-wide { position: static; } }
         .menu-icon { width: 1.25rem; flex: none; text-align: center; }
         .menu-icon.line { color: #06c755; font-weight: 700; }
         .menu-sep { height: 1px; margin: 0.25rem 0; background: var(--cc-border); }
@@ -445,6 +448,17 @@
                 @auth
                     <button type="button" class="video-btn" id="import-btn" title="X などの配信予定の告知文を貼り付けて、まとめて登録（Claude API キーが必要）">🤖<span class="btn-label"> まとめて登録</span></button>
                 @endauth
+                @if ($group->googleCalendar?->published_at)
+                    <div class="menu menu-wide">
+                        <button type="button" class="video-btn menu-trigger" id="gcal-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="gcal-menu" aria-label="Google カレンダーに追加" title="Google カレンダーに追加">📅<span class="btn-label"> カレンダーに追加</span></button>
+                        <div class="menu-panel" id="gcal-menu" role="menu" aria-labelledby="gcal-menu-btn" hidden>
+                            <a class="menu-item" role="menuitem" href="{{ $group->googleCalendar->subscribeUrl() }}" target="_blank" rel="noopener noreferrer"><span class="menu-icon">📅</span><span class="menu-label">Google カレンダーに追加</span></a>
+                            <p class="menu-note">配信予定が自分の Google カレンダーに表示され、変更も自動で反映されます。スマホで追加できないときは、パソコンのブラウザで開いてください。</p>
+                            <div class="menu-sep" role="separator"></div>
+                            <p class="menu-note"><b>🔔 配信前に通知を受け取るには</b><br>パソコンの Google カレンダーで、設定 → 追加したカレンダー →「予定の通知」に「10 分前」などを追加します。</p>
+                        </div>
+                    </div>
+                @endif
                 <div class="menu">
                     <button type="button" class="video-btn menu-trigger" id="share-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="share-menu">共有 <span aria-hidden="true">▾</span></button>
                     <div class="menu-panel" id="share-menu" role="menu" aria-labelledby="share-menu-btn" hidden>
