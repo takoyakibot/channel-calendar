@@ -17,7 +17,7 @@ class Group extends Model
     public const RESERVED_SLUGS = [
         'admin', 'api', 'auth', 'login', 'logout', 'dashboard', 'profile', 'register',
         'forgot-password', 'reset-password', 'verify-email', 'email',
-        'confirm-password', 'up', 'storage', 'build', 'privacy', 'terms',
+        'confirm-password', 'up', 'storage', 'build', 'privacy', 'terms', 's', 'uploads',
     ];
 
     public const SLUG_PATTERN = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?';

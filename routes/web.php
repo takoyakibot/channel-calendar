@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Admin\VideoPostController as AdminVideoPostController;
 use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\ShareImageController;
 use App\Models\Group;
 use Illuminate\Support\Facades\Route;
 
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [CalendarController::class, 'index']);
 Route::view('/privacy', 'legal.privacy');
 Route::view('/terms', 'legal.terms');
+Route::get('/s/{shareImage}', [ShareImageController::class, 'show']);
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::resource('channels', AdminChannelController::class)->except(['show']);
