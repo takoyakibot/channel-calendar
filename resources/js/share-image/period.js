@@ -1,5 +1,5 @@
 /**
- * The period of the genre mosaic (pattern D): a preset or two dates picked by hand.
+ * The period of the genre mosaic (pattern D) and the genre ranking: a preset or two dates picked by hand.
  * Dates are local calendar days; `end` is exclusive (the first instant after the period).
  */
 
@@ -8,6 +8,7 @@ export const PRESETS = [
     { key: 'last-month', label: '先月' },
     { key: 'last-3-months', label: '過去3か月' },
     { key: 'this-year', label: '今年' },
+    { key: 'last-year', label: '去年' },
     { key: 'custom', label: '期間を指定' },
 ];
 
@@ -25,6 +26,7 @@ export function presetRange(key, today = new Date()) {
         case 'last-month': return { start: day(y, m - 1, 1), end: day(y, m, 1) };
         case 'last-3-months': return { start: day(y, m - 2, 1), end: day(y, m + 1, 1) };
         case 'this-year': return { start: day(y, 0, 1), end: day(y + 1, 0, 1) };
+        case 'last-year': return { start: day(y - 1, 0, 1), end: day(y, 0, 1) };
         default: return null;
     }
 }
