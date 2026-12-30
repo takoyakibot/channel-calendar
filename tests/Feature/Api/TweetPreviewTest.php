@@ -47,6 +47,22 @@ class TweetPreviewTest extends TestCase
             && $request->hasHeader('User-Agent', 'tweet-preview/1.0'));
     }
 
+    public function test_photos_of_the_quoted_post_follow_its_own(): void
+    {
+        $post = self::fxPost();
+        $post['status']['quote'] = ['type' => 'status', 'media' => ['photos' => [
+            ['type' => 'photo', 'url' => 'https://pbs.twimg.com/media/QUOTED.jpg?name=orig'],
+        ]]];
+        Http::fake(['api.fxtwitter.com/*' => Http::response($post)]);
+
+        $this->actingAs(User::factory()->create())
+            ->getJson('/api/tweet-preview?url=' . urlencode(self::TWEET))
+            ->assertOk()
+            ->assertJsonCount(2, 'photos')
+            ->assertJsonPath('photos.0.thumb', 'https://pbs.twimg.com/media/AAA.jpg?name=small')
+            ->assertJsonPath('photos.1.thumb', 'https://pbs.twimg.com/media/QUOTED.jpg?name=small');
+    }
+
     /** @dataProvider unusableFxResponses */
     public function test_falls_back_to_oembed(callable $fx): void
     {
