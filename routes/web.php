@@ -35,6 +35,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('settings', [AdminSettingController::class, 'edit']);
     Route::put('settings', [AdminSettingController::class, 'update']);
     Route::post('settings/test', [AdminSettingController::class, 'test']);
+    Route::post('settings/test-google-calendar', [AdminSettingController::class, 'testGoogleCalendar']);
     Route::post('streams/fetch', [AdminFetchController::class, 'fetch']);
     Route::get('users', [AdminUserController::class, 'index']);
     Route::patch('users/{user}/toggle-ban', [AdminUserController::class, 'toggleBan']);

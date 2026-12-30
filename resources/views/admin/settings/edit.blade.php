@@ -53,6 +53,37 @@
                             {{ $keySource === 'none' ? 'disabled' : '' }}>接続テスト</button>
                 </form>
 
+                <h3 class="text-lg font-semibold text-gray-900 mb-1 border-t border-gray-200 pt-6">Google カレンダー連携</h3>
+                <p class="text-sm text-gray-500 mb-4">
+                    配信予定をグループごとの公開 Google カレンダーに5分ごとに書き込みます。
+                    現在の状態:
+                    @if ($calendarKeyEmail)
+                        <span class="font-medium text-green-700">設定済み {{ $calendarKeyEmail }}</span>
+                    @else
+                        <span class="font-medium text-gray-700">未設定（連携は停止中）</span>
+                    @endif
+                </p>
+                <form method="POST" action="{{ url('/admin/settings') }}" class="mb-6">
+                    @csrf
+                    @method('PUT')
+                    <label for="google_calendar_key" class="block text-sm font-medium text-gray-700 mb-1">サービスアカウントの鍵（JSON）</label>
+                    <textarea name="google_calendar_key" id="google_calendar_key" rows="4" required spellcheck="false" autocomplete="off"
+                              class="w-full border-gray-300 rounded-md shadow-sm font-mono text-xs"
+                              placeholder='{ "type": "service_account", ... }'></textarea>
+                    <p class="text-xs text-gray-500 mt-1">
+                        ダウンロードした JSON ファイルの中身をすべて貼り付けてください。値は暗号化して保存され、再表示されません。
+                        差し替えるときは同じサービスアカウントの鍵にしてください（別のアカウントでは作成済みのカレンダーを更新できません）。
+                    </p>
+                    <div class="mt-4">
+                        <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">保存</button>
+                    </div>
+                </form>
+                <form method="POST" action="{{ url('/admin/settings/test-google-calendar') }}" class="border-t border-gray-200 pt-4 mb-8">
+                    @csrf
+                    <button type="submit" class="px-4 py-2 bg-gray-800 text-white rounded hover:bg-gray-900"
+                            {{ $calendarKeyEmail ? '' : 'disabled' }}>接続テスト</button>
+                </form>
+
                 <h3 class="text-lg font-semibold text-gray-900 mb-1 border-t border-gray-200 pt-6">X 検索キーワード（全体）</h3>
                 <p class="text-sm text-gray-500 mb-4">
                     「X で告知を探す」リンクの検索語です。全チャンネル共通で <code>from:アカウント (語1 OR 語2 …)</code> の形で使われ、チャンネル編集で個別の語を足せます。<br>

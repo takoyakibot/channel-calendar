@@ -25,6 +25,9 @@ class Kernel extends ConsoleKernel
         // Past videos of channels not fully imported yet (new channels included),
         // 100 playlist pages = 200 quota units a night; resumes where it stopped.
         $schedule->command('streams:backfill')->dailyAt('04:00')->timezone('Asia/Tokyo')->withoutOverlapping();
+        // Mirror the result to the public Google calendars; only differences are sent.
+        // The lock expires after 30 minutes so a killed run can't block it for a day.
+        $schedule->command('calendars:sync')->everyFiveMinutes()->withoutOverlapping(30);
         // The daily X post (streams:digest) is off: the X API credits ran out and every
         // run failed with HTTP 402. The command still works by hand; add
         // ->dailyAt('12:00')->timezone('Asia/Tokyo') back here to resume it.
