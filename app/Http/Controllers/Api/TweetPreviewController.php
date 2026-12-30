@@ -35,7 +35,7 @@ class TweetPreviewController extends Controller
         }
         [, $handle, $id] = $m;
 
-        $key = 'tweet-preview:v2:' . $id;
+        $key = 'tweet-preview:v3:' . $id;
         $result = Cache::get($key);
         if ($result === null) {
             if ($result = $this->fromFxTwitter($id, $handle)) {
@@ -87,7 +87,11 @@ class TweetPreviewController extends Controller
             'author_handle' => $handle,
             'text' => trim($status['text']),
             'posted_at' => is_numeric($timestamp) ? CarbonImmutable::createFromTimestampUTC((int) $timestamp)->toIso8601String() : null,
-            'photos' => self::photos($status['media']['photos'] ?? []),
+            // An announcement is often a quote of the post that carries the picture.
+            'photos' => array_merge(
+                self::photos($status['media']['photos'] ?? []),
+                self::photos($status['quote']['media']['photos'] ?? []),
+            ),
         ];
     }
 
