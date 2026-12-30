@@ -180,4 +180,11 @@ class GroupPageTest extends TestCase
             ->assertSee('https://calendar.google.com/calendar/u/0?cid=' . rtrim(base64_encode('abc@group.calendar.google.com'), '='), false)
             ->assertSee('通知');
     }
+
+    public function test_page_has_a_hidden_notice_for_when_every_channel_is_filtered_out(): void
+    {
+        Group::factory()->create(['slug' => 'aaaa']);
+
+        $this->get('/aaaa')->assertSee('id="all-hidden-note" class="shared-note" role="status" hidden', false);
+    }
 }
