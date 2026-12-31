@@ -449,17 +449,20 @@
                 @auth
                     <button type="button" class="video-btn" id="import-btn" title="X などの配信予定の告知文を貼り付けて、まとめて登録（Claude API キーが必要）">🤖<span class="btn-label"> まとめて登録</span></button>
                 @endauth
-                @if ($group->googleCalendar?->published_at)
-                    <div class="menu menu-wide">
-                        <button type="button" class="video-btn menu-trigger" id="gcal-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="gcal-menu" aria-label="Google カレンダーに追加" title="Google カレンダーに追加">📅<span class="btn-label"> カレンダーに追加</span></button>
-                        <div class="menu-panel" id="gcal-menu" role="menu" aria-labelledby="gcal-menu-btn" hidden>
-                            <a class="menu-item" role="menuitem" href="{{ $group->googleCalendar->subscribeUrl() }}" target="_blank" rel="noopener noreferrer"><span class="menu-icon">📅</span><span class="menu-label">Google カレンダーに追加</span></a>
-                            <p class="menu-note">配信予定が自分の Google カレンダーに表示され、変更も自動で反映されます。スマホで追加できないときは、パソコンのブラウザで開いてください。</p>
+                <div class="menu menu-wide">
+                    <button type="button" class="video-btn menu-trigger" id="calendar-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="calendar-menu" aria-label="カレンダーに追加" title="自分のカレンダーに配信予定を追加">📅<span class="btn-label"> カレンダーに追加</span></button>
+                    <div class="menu-panel" id="calendar-menu" role="menu" aria-labelledby="calendar-menu-btn" hidden>
+                        <a class="menu-item" role="menuitem" href="{{ preg_replace('/^https?:/', 'webcal:', url('/api/ical/' . $group->path . '.ics')) }}"><span class="menu-icon">🍎</span><span class="menu-label">iPhone・Mac のカレンダーに追加</span></a>
+                        <p class="menu-note">開いた画面で「照会」を選びます。10 分前の通知付きで登録されます。開かないときは Safari でこのページを開いてください。</p>
+                        @if ($group->googleCalendar?->published_at)
                             <div class="menu-sep" role="separator"></div>
-                            <p class="menu-note"><b>🔔 配信前に通知を受け取るには</b><br>パソコンの Google カレンダーで、設定 → 追加したカレンダー →「予定の通知」に「10 分前」などを追加します。</p>
-                        </div>
+                            <a class="menu-item" role="menuitem" href="{{ $group->googleCalendar->subscribeUrl() }}" target="_blank" rel="noopener noreferrer"><span class="menu-icon">📅</span><span class="menu-label">Google カレンダーに追加</span></a>
+                            <p class="menu-note">スマホで追加できないときは、パソコンのブラウザで開いてください。通知は、パソコンの Google カレンダーの 設定 → 追加したカレンダー →「予定の通知」で追加します。</p>
+                        @endif
+                        <div class="menu-sep" role="separator"></div>
+                        <p class="menu-note">予定の変更も自動で反映されますが、少し時間がかかることがあります。</p>
                     </div>
-                @endif
+                </div>
                 <div class="menu">
                     <button type="button" class="video-btn menu-trigger" id="share-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="share-menu">共有 <span aria-hidden="true">▾</span></button>
                     <div class="menu-panel" id="share-menu" role="menu" aria-labelledby="share-menu-btn" hidden>

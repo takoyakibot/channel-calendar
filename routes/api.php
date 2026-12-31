@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AnthropicKeyController;
+use App\Http\Controllers\Api\CalendarFeedController;
 use App\Http\Controllers\Api\ChannelController;
 use App\Http\Controllers\Api\ManualScheduleController;
 use App\Http\Controllers\Api\PreferenceController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Api\TrendController;
 use App\Http\Controllers\Api\TweetPreviewController;
 use App\Http\Controllers\Api\VideoPostController;
 use App\Http\Controllers\ShareImageController;
+use App\Models\Group;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -40,6 +42,9 @@ Route::get('/manual-schedules', [ManualScheduleController::class, 'index']);
 Route::get('/video-posts', [VideoPostController::class, 'index']);
 Route::get('/tags', [TagController::class, 'index']);
 Route::get('/trends', [TrendController::class, 'show']);
+// Subscribed to by iPhone / Mac calendars, which poll it on their own schedule.
+Route::get('/ical/{path}.ics', [CalendarFeedController::class, 'show'])
+    ->where('path', Group::SLUG_PATTERN . '(?:/' . Group::SLUG_PATTERN . ')*');
 Route::get('/share-digest', [ShareDigestController::class, 'show'])->middleware('throttle:30,1');
 
 // Additions open to everyone (see issue #51), rate limited per IP. "web" so the
