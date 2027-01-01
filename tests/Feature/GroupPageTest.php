@@ -175,6 +175,7 @@ class GroupPageTest extends TestCase
         $calendar = \App\Models\GoogleCalendar::create(['group_id' => $group->id, 'calendar_id' => 'abc@group.calendar.google.com', 'summary' => 'x']);
         $this->get('/aaaa/bbbb')
             ->assertSee('href="webcal://localhost/api/ical/aaaa/bbbb.ics"', false)
+            ->assertSee('「通知を削除」をオフ')
             ->assertDontSee('calendar.google.com', false);
 
         $calendar->update(['published_at' => now()]);
