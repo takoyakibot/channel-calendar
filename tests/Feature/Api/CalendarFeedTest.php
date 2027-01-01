@@ -60,7 +60,7 @@ class CalendarFeedTest extends TestCase
         }
     }
 
-    public function test_all_day_entry_uses_the_japanese_date_and_has_no_alarm(): void
+    public function test_all_day_entry_uses_the_japanese_date_and_rings_at_nine_that_morning(): void
     {
         ManualSchedule::create([
             'user_id' => User::factory()->create(['name' => '登録した人'])->id, 'channel_id' => $this->channel->id,
@@ -69,7 +69,8 @@ class CalendarFeedTest extends TestCase
         $feed = $this->feed('aaaa/bbbb');
 
         $this->assertStringContainsString("DTSTART;VALUE=DATE:20270101\r\nDTEND;VALUE=DATE:20270102\r\n", $feed);
-        $this->assertStringNotContainsString('VALARM', $feed);
+        $this->assertStringContainsString("TRIGGER:PT9H\r\n", $feed);
+        $this->assertStringNotContainsString('-PT10M', $feed);
         $this->assertStringNotContainsString('登録した人', $feed);
     }
 

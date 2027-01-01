@@ -7,7 +7,11 @@ use Illuminate\Support\Carbon;
 /** Renders CalendarEventBuilder events as an iCalendar (RFC 5545) feed for iPhone / Mac subscriptions. */
 final class IcalFeed
 {
-    private const ALARM_MINUTES = 10;
+    /** Ten minutes before the start. */
+    private const ALARM_TIMED = '-PT10M';
+
+    /** All-day entries start at midnight, so ring at 9:00 that morning instead of 23:50 the night before. */
+    private const ALARM_ALL_DAY = 'PT9H';
 
     /** @param  array<string, array>  $events  event id => Calendar API event body */
     public function render(string $name, array $events, string $host): string
@@ -32,10 +36,8 @@ final class IcalFeed
                 $lines[] = 'DESCRIPTION:' . $this->text($event['description']);
                 $lines[] = 'URL:' . preg_replace('/[\x00-\x20\x7F]/', '', $event['description']);
             }
-            // Ten minutes before an all-day entry would ring at 23:50 the night before.
-            if (isset($event['start']['dateTime'])) {
-                array_push($lines, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' . $summary, 'TRIGGER:-PT' . self::ALARM_MINUTES . 'M', 'END:VALARM');
-            }
+            $trigger = isset($event['start']['date']) ? self::ALARM_ALL_DAY : self::ALARM_TIMED;
+            array_push($lines, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' . $summary, "TRIGGER:{$trigger}", 'END:VALARM');
             $lines[] = 'END:VEVENT';
         }
         $lines[] = 'END:VCALENDAR';
