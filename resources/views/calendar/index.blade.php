@@ -454,7 +454,7 @@
                     <div class="menu-panel" id="calendar-menu" role="menu" aria-labelledby="calendar-menu-btn" hidden>
                         <a class="menu-item" role="menuitem" href="{{ preg_replace('/^https?:/', 'webcal:', url('/api/ical/' . $group->path . '.ics')) }}"><span class="menu-icon">🍎</span><span class="menu-label">iPhone・Mac のカレンダーに追加</span></a>
                         <p class="menu-note">開いた画面で「照会」を選びます。開かないときは Safari でこのページを開いてください。</p>
-                        <p class="menu-note"><b>🔔 10 分前に通知を受け取るには</b><br>追加したあと、カレンダーアプリのカレンダー一覧で、追加したカレンダーの ⓘ →「照会の詳細」を開き、<b>「通知を削除」をオフ</b>にします（最初はオンになっていることがあります）。</p>
+                        <p class="menu-note"><b>🔔 10 分前に通知を受け取るには</b><br>追加するときの画面で、<b>「通知を削除」をオフ</b>にしてから追加します。追加済みで通知が来ないときは、そのカレンダーを一度削除して、追加し直してください。</p>
                         @if ($group->googleCalendar?->published_at)
                             <div class="menu-sep" role="separator"></div>
                             <a class="menu-item" role="menuitem" href="{{ $group->googleCalendar->subscribeUrl() }}" target="_blank" rel="noopener noreferrer"><span class="menu-icon">📅</span><span class="menu-label">Google カレンダーに追加</span></a>
